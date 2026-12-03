@@ -1,5 +1,6 @@
 import SwiftUI
 
 @main struct SmartBAUArchApp: App {
-    var body: some Scene { WindowGroup { EditorView() } }
+    @StateObject private var store = ProjectStore()
+    var body: some Scene { WindowGroup { EditorView(store: store) } }
 }

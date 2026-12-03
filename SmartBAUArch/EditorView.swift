@@ -2,7 +2,7 @@ import SwiftUI
 import SceneKit
 
 struct EditorView: View {
-    @StateObject private var store = ProjectStore()
+    @ObservedObject var store: ProjectStore
     @State private var tool: PlanTool = .draw
     @State private var zoom: CGFloat = 1
     @State private var zoomAtGestureStart: CGFloat?
@@ -83,20 +83,20 @@ struct EditorView: View {
                         Button { zoom = min(3, zoom * 1.25) } label: { Label("Zoom in", systemImage: "plus.magnifyingglass") }.labelStyle(.iconOnly)
                     }.padding(.horizontal, 12).padding(.bottom, 8)
                 }
-                if show3D {
-                    SceneView(scene: makeScene(project: store.project), options: [.allowsCameraControl, .autoenablesDefaultLighting]).frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else {
-                    plan
-                }
-                if let wall = store.selectedWall {
-                    ScrollView { WallInspector(wall: wall, store: store).id(wall.id) }.frame(maxHeight: 260)
-                } else if let item = selectedFurniture {
-                    FurnitureInspector(item: item, store: store).id(item.id)
-                } else if let room = selectedRoom {
-                    RoomInspector(room: room, levelID: activeLevelID, store: store).id(room.wallIDs.map(\.uuidString).joined())
-                } else {
-                    Text(show3D ? "Drag to orbit • Pinch or scroll to zoom" : (tool == .draw ? "Draw a wall with touch or Apple Pencil • Endpoints snap nearby" : tool == .select ? "Tap to select • Drag furniture to move it" : tool == .furnish ? "Tap to place furniture" : "Drag to move • Pinch to zoom"))
-                        .font(.caption).foregroundStyle(.secondary).padding(10)
+                GeometryReader { geometry in
+                    if geometry.size.width >= 800 && hasSelection {
+                        HStack(spacing: 0) {
+                            drawingSurface
+                            Divider()
+                            ScrollView { inspectorContent }.frame(width: 320).frame(maxHeight: .infinity, alignment: .top)
+                        }
+                    } else {
+                        VStack(spacing: 0) {
+                            drawingSurface
+                            if hasSelection { ScrollView { inspectorContent }.frame(maxHeight: min(260, geometry.size.height * 0.45)) }
+                            else { inspectorContent }
+                        }
+                    }
                 }
             }
             .navigationTitle("SmartBAU Arch")
@@ -158,6 +158,25 @@ struct EditorView: View {
                 Button("Cancel", role: .cancel) { pendingAction = nil }
             } message: { Text("Save your project before continuing if you want to keep your changes.") }
             .alert("SmartBAU Arch", isPresented: Binding(get: { store.message != nil }, set: { if !$0 { store.message = nil } })) { Button("OK") { store.message = nil } } message: { Text(store.message ?? "") }
+        }
+    }
+    private var hasSelection: Bool { store.selectedWall != nil || selectedFurniture != nil || selectedRoom != nil }
+    @ViewBuilder private var drawingSurface: some View {
+        if show3D {
+            SceneView(scene: makeScene(project: store.project), options: [.allowsCameraControl, .autoenablesDefaultLighting])
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else { plan }
+    }
+    @ViewBuilder private var inspectorContent: some View {
+        if let wall = store.selectedWall {
+            WallInspector(wall: wall, store: store).id(wall.id)
+        } else if let item = selectedFurniture {
+            FurnitureInspector(item: item, store: store).id(item.id)
+        } else if let room = selectedRoom {
+            RoomInspector(room: room, levelID: activeLevelID, store: store).id(room.wallIDs.map(\.uuidString).joined())
+        } else {
+            Text(show3D ? "Drag to orbit • Pinch or scroll to zoom" : (tool == .draw ? "Draw a wall with touch or Apple Pencil • Endpoints snap nearby" : tool == .select ? "Tap to select • Drag furniture to move it" : tool == .furnish ? "Tap to place furniture" : "Drag to move • Pinch to zoom"))
+                .font(.caption).foregroundStyle(.secondary).padding(10)
         }
     }
     private func request(_ action: PendingAction) {

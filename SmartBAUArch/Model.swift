@@ -420,6 +420,20 @@ enum ProjectCodec {
     }
 }
 
+/// A local crash-recovery draft. Explicit exports remain separate user-owned files.
+struct ProjectDraftStore {
+    let url: URL
+    func load() throws -> Project? {
+        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+        return try ProjectCodec.decode(Data(contentsOf: url))
+    }
+    func save(_ project: Project) throws {
+        let data = try ProjectCodec.encode(project)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try data.write(to: url, options: .atomic)
+    }
+}
+
 /// Validated, transactional command execution shared by app and future adapters.
 struct ProjectHistory {
     private(set) var project: Project

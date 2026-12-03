@@ -277,6 +277,30 @@ final class ProjectTests: XCTestCase {
         let legacy = Data("{\"formatVersion\":4,\"name\":\"Legacy\",\"walls\":[]}".utf8)
         XCTAssertEqual(try ProjectCodec.decode(legacy).formatVersion, 5)
     }
+    func testRecoveryDraftRoundTripAndInvalidSavePreservesPreviousData() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let draft = ProjectDraftStore(url: folder.appendingPathComponent("draft.json"))
+        XCTAssertNil(try draft.load())
+        var history = ProjectHistory()
+        try history.perform(.addWall(.init(x: 0, y: 0), .init(x: 4, y: 0)))
+        try draft.save(history.project)
+        XCTAssertEqual(try draft.load(), history.project)
+        var invalid = history.project
+        invalid.formatVersion = 999
+        XCTAssertThrowsError(try draft.save(invalid))
+        XCTAssertEqual(try draft.load(), history.project)
+    }
+    func testInvalidRecoveryDraftFailsWithoutChangingFile() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("draft.json")
+        let original = Data("not a project".utf8)
+        try original.write(to: url)
+        XCTAssertThrowsError(try ProjectDraftStore(url: url).load())
+        XCTAssertEqual(try Data(contentsOf: url), original)
+    }
     func testInvalidFilesAndDegenerateWallsAreRejected() throws {
         var project = Project()
         XCTAssertThrowsError(try Operation.addWall(.init(x: 0, y: 0), .init(x: 0, y: 0)).apply(to: &project))

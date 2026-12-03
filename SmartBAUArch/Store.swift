@@ -22,6 +22,29 @@ struct ProjectDocument: FileDocument {
     private var savedProject = Project()
     var hasUnsavedChanges: Bool { project != savedProject }
     private var history = ProjectHistory()
+    private var draftStore: ProjectDraftStore?
+    private var draftWritesAllowed = true
+    init() {
+        do {
+            let root = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+            let draft = ProjectDraftStore(url: root.appendingPathComponent("SmartBAUArch", isDirectory: true).appendingPathComponent("Recovery.json"))
+            draftStore = draft
+            if let recovered = try draft.load() {
+                project = recovered
+                history = ProjectHistory(project: recovered)
+                // A recovered draft is not assumed to be exported to a user-selected file.
+            }
+        } catch {
+            // Preserve a draft we could not read. A new session may still export manually.
+            draftWritesAllowed = false
+            message = "The recovery draft could not be opened. It was preserved; use Save As for your current work. " + error.localizedDescription
+        }
+    }
+    private func persistDraft() {
+        guard draftWritesAllowed, let draftStore else { return }
+        do { try draftStore.save(project) }
+        catch { message = "Could not save the recovery draft. Use Save As to protect your work. " + error.localizedDescription }
+    }
     var selectedWall: Wall? { project.walls.first { $0.id == selectedID } }
     var canUndo: Bool { history.canUndo }
     var canRedo: Bool { history.canRedo }
@@ -29,11 +52,12 @@ struct ProjectDocument: FileDocument {
         do {
             try history.perform(operation)
             project = history.project
+            persistDraft()
             if let selectedID, !project.walls.contains(where: { $0.id == selectedID }) { self.selectedID = nil }
         } catch { message = error.localizedDescription }
     }
-    func undo() { history.undo(); project = history.project; selectedID = nil }
-    func redo() { history.redo(); project = history.project; selectedID = nil }
+    func undo() { history.undo(); project = history.project; selectedID = nil; persistDraft() }
+    func redo() { history.redo(); project = history.project; selectedID = nil; persistDraft() }
     func markSaved(_ snapshot: Project) { savedProject = snapshot }
-    func replace(with project: Project) { self.project = project; savedProject = project; selectedID = nil; history = ProjectHistory(project: project) }
+    func replace(with project: Project) { self.project = project; savedProject = project; selectedID = nil; history = ProjectHistory(project: project); persistDraft() }
 }
