@@ -199,6 +199,17 @@ struct EditorView: View {
                         let q = CGPoint(x: a.x + dx * (opening.offset+opening.width/2), y: a.y + dy * (opening.offset+opening.width/2))
                         var gap = Path(); gap.move(to: p); gap.addLine(to: q)
                         context.stroke(gap, with: .color(opening.kind == .window ? .cyan : .orange), lineWidth: max(4, wall.thickness * scale))
+                        if opening.kind != .window {
+                            let arcPoints = doorSwingArc(wall: wall, opening: opening)
+                            if let first = arcPoints.first, let last = arcPoints.last {
+                                var arc = Path(); arc.move(to: screen(first, origin))
+                                for point in arcPoints.dropFirst() { arc.addLine(to: screen(point, origin)) }
+                                context.stroke(arc, with: .color(.orange), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                                let hinge = opening.hinge == .end ? q : p
+                                var leaf = Path(); leaf.move(to: hinge); leaf.addLine(to: screen(last, origin))
+                                context.stroke(leaf, with: .color(.orange), lineWidth: 2)
+                            }
+                        }
                     }
                     context.draw(Text(String(format: "%.2f m", wall.length)).font(.caption), at: CGPoint(x: (a.x+b.x)/2, y: (a.y+b.y)/2 - 16))
                 }
@@ -406,6 +417,9 @@ struct DoorInspector: View {
     @State private var offset = ""
     @State private var width = ""
     @State private var height = ""
+    @State private var sill = ""
+    @State private var hinge: DoorHinge = .start
+    @State private var swing: DoorSwing = .left
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -415,10 +429,18 @@ struct DoorInspector: View {
                 field("Width", text: $width)
                 field("Height", text: $height)
                 Button("Apply") {
-                    guard let o = Double(offset), let w = Double(width), let h = Double(height) else {
+                    guard let o = Double(offset), let w = Double(width), let h = Double(height), let sillValue = Double(sill) else {
                         store.message = "Enter numeric dimensions using a decimal point."; return
                     }
-                    store.perform(.updateDoor(wallID: wallID, openingID: opening.id, offset: o, width: w, height: h))
+                    store.perform(.configureOpening(wallID: wallID, openingID: opening.id, offset: o, width: w, height: h, sill: opening.kind == .window ? sillValue : 0, hinge: hinge, swing: swing))
+                }
+            }
+            if opening.kind == .window {
+                field("Sill height", text: $sill)
+            } else {
+                HStack {
+                    Picker("Hinge", selection: $hinge) { Text("Start").tag(DoorHinge.start); Text("End").tag(DoorHinge.end) }
+                    Picker("Swing", selection: $swing) { Text("Left").tag(DoorSwing.left); Text("Right").tag(DoorSwing.right) }
                 }
             }
             Button(opening.kind == .window ? "Remove window" : "Remove door", role: .destructive) { store.perform(.deleteDoor(wallID: wallID, openingID: opening.id)) }
@@ -431,6 +453,8 @@ struct DoorInspector: View {
         offset = String(format: "%.2f", opening.offset)
         width = String(format: "%.2f", opening.width)
         height = String(format: "%.2f", opening.height)
+        sill = String(format: "%.2f", opening.sillHeight)
+        hinge = opening.hinge ?? .start; swing = opening.swing ?? .left
     }
 }
 

@@ -127,7 +127,7 @@ final class ProjectTests: XCTestCase {
         {"formatVersion":1,"name":"Legacy","walls":[{"id":"00000000-0000-0000-0000-000000000002","start":{"x":0,"y":0},"end":{"x":4,"y":0},"height":2.7,"thickness":0.2,"openings":[]}]}
         """
         let project = try ProjectCodec.decode(Data(legacy.utf8))
-        XCTAssertEqual(project.formatVersion, 4)
+        XCTAssertEqual(project.formatVersion, 5)
         XCTAssertEqual(project.walls(on: Level.groundID).count, 1)
         XCTAssertEqual(try ProjectCodec.decode(ProjectCodec.encode(project)), project)
     }
@@ -157,7 +157,7 @@ final class ProjectTests: XCTestCase {
     func testVersionTwoMigration() throws {
         let legacy = Data("{\"formatVersion\":2,\"name\":\"Legacy\",\"walls\":[]}".utf8)
         let project = try ProjectCodec.decode(legacy)
-        XCTAssertEqual(project.formatVersion, 4)
+        XCTAssertEqual(project.formatVersion, 5)
         XCTAssertNil(project.furniture)
     }
     func testMultipleOpeningsPlacementValidationAndHistory() throws {
@@ -192,7 +192,7 @@ final class ProjectTests: XCTestCase {
     func testVersionThreeMigration() throws {
         let legacy = Data("{\"formatVersion\":3,\"name\":\"Legacy\",\"walls\":[]}".utf8)
         let project = try ProjectCodec.decode(legacy)
-        XCTAssertEqual(project.formatVersion, 4)
+        XCTAssertEqual(project.formatVersion, 5)
     }
     func testLevelEditAndDeletionProtectsContents() throws {
         var history = ProjectHistory()
@@ -241,10 +241,46 @@ final class ProjectTests: XCTestCase {
         XCTAssertThrowsError(try history.perform(.addWindow(id)))
         XCTAssertTrue(history.project.walls[0].openings.isEmpty)
     }
+    func testConfigureWindowSillIsAtomicAndUndoable() throws {
+        var history = ProjectHistory()
+        try history.perform(.addWall(.init(x: 0, y: 0), .init(x: 4, y: 0)))
+        let id = try XCTUnwrap(history.project.walls.first?.id)
+        try history.perform(.addWindow(id))
+        let window = try XCTUnwrap(history.project.walls.first?.openings.first)
+        try history.perform(.configureOpening(wallID: id, openingID: window.id, offset: 2, width: 1, height: 2, sill: 0.5, hinge: .start, swing: .left))
+        let updated = try XCTUnwrap(history.project.walls.first?.openings.first)
+        XCTAssertEqual(updated.sillHeight, 0.5)
+        let saved = try ProjectCodec.decode(ProjectCodec.encode(history.project))
+        XCTAssertEqual(saved.walls[0].openings[0].sillHeight, 0.5)
+        XCTAssertThrowsError(try history.perform(.configureOpening(wallID: id, openingID: window.id, offset: 2, width: 1, height: 2, sill: 1.1, hinge: .start, swing: .left)))
+        XCTAssertEqual(history.project.walls[0].openings[0], updated)
+        history.undo(); XCTAssertEqual(history.project.walls[0].openings[0].sillHeight, 0.9)
+        history.redo(); XCTAssertEqual(history.project.walls[0].openings[0].sillHeight, 0.5)
+    }
+    func testDoorSwingOrientationAndRoundTrip() throws {
+        var history = ProjectHistory()
+        try history.perform(.addWall(.init(x: 0, y: 0), .init(x: 4, y: 0)))
+        let id = try XCTUnwrap(history.project.walls.first?.id)
+        try history.perform(.addDoor(id))
+        let door = try XCTUnwrap(history.project.walls.first?.openings.first)
+        try history.perform(.configureOpening(wallID: id, openingID: door.id, offset: 2, width: 1, height: 2.1, sill: 0, hinge: .end, swing: .right))
+        let wall = try XCTUnwrap(history.project.walls.first)
+        let arc = doorSwingArc(wall: wall, opening: wall.openings[0])
+        XCTAssertEqual(arc.count, 13)
+        XCTAssertEqual(try XCTUnwrap(arc.first).x, 1.5, accuracy: 1e-8)
+        XCTAssertEqual(try XCTUnwrap(arc.last).x, 2.5, accuracy: 1e-8)
+        XCTAssertEqual(try XCTUnwrap(arc.last).y, -1, accuracy: 1e-8)
+        XCTAssertEqual(try ProjectCodec.decode(ProjectCodec.encode(history.project)), history.project)
+        XCTAssertThrowsError(try history.perform(.configureOpening(wallID: id, openingID: door.id, offset: 2, width: 1, height: 2.1, sill: 0.1, hinge: .end, swing: .right)))
+    }
+    func testVersionFourMigration() throws {
+        let legacy = Data("{\"formatVersion\":4,\"name\":\"Legacy\",\"walls\":[]}".utf8)
+        XCTAssertEqual(try ProjectCodec.decode(legacy).formatVersion, 5)
+    }
     func testInvalidFilesAndDegenerateWallsAreRejected() throws {
         var project = Project()
         XCTAssertThrowsError(try Operation.addWall(.init(x: 0, y: 0), .init(x: 0, y: 0)).apply(to: &project))
-        project.formatVersion = 5
+        project.formatVersion = 6
         XCTAssertThrowsError(try project.validate())
     }
 }

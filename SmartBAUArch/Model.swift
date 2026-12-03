@@ -7,10 +7,15 @@ struct PlanPoint: Codable, Equatable {
     func distance(to other: Self) -> Double { hypot(other.x - x, other.y - y) }
 }
 enum OpeningKind: String, Codable { case door, window }
+enum DoorHinge: String, Codable, CaseIterable { case start, end }
+enum DoorSwing: String, Codable, CaseIterable { case left, right }
 struct Opening: Codable, Identifiable, Equatable {
     var id = UUID()
     var kind: OpeningKind? = nil // nil is a door in version 1 files created before windows existed.
-    var sillHeight: Double { kind == .window ? 0.9 : 0 }
+    var storedSillHeight: Double? = nil
+    var hinge: DoorHinge? = nil
+    var swing: DoorSwing? = nil
+    var sillHeight: Double { kind == .window ? (storedSillHeight ?? 0.9) : 0 }
     var offset: Double // Distance along the wall's centre line, measured to opening centre.
     var width: Double = 0.9
     var height: Double = 2.1
@@ -53,7 +58,7 @@ struct Furniture: Codable, Identifiable, Equatable {
     }
 }
 struct Project: Codable, Equatable {
-    var formatVersion = 4
+    var formatVersion = 5
     var name = "Untitled Project"
     var walls: [Wall] = []
     // Missing values decode older files. The ground level has a fixed, reserved ID.
@@ -86,6 +91,7 @@ enum Operation: Codable {
     case setWallThickness(UUID, Double)
     case moveWall(UUID, dx: Double, dy: Double)
     case updateDoor(wallID: UUID, openingID: UUID, offset: Double, width: Double, height: Double)
+    case configureOpening(wallID: UUID, openingID: UUID, offset: Double, width: Double, height: Double, sill: Double, hinge: DoorHinge, swing: DoorSwing)
     case deleteDoor(wallID: UUID, openingID: UUID)
     case deleteWall(UUID)
 
@@ -178,6 +184,26 @@ enum Operation: Codable {
             project.walls[index].openings[openingIndex].offset = offset
             project.walls[index].openings[openingIndex].width = width
             project.walls[index].openings[openingIndex].height = height
+        case let .configureOpening(wallID, openingID, offset, width, height, sill, hinge, swing):
+            guard let index = project.walls.firstIndex(where: { $0.id == wallID }),
+                  let openingIndex = project.walls[index].openings.firstIndex(where: { $0.id == openingID }) else {
+                throw ProjectError.invalid("Opening no longer exists.")
+            }
+            let wall = project.walls[index]
+            let isWindow = wall.openings[openingIndex].kind == .window
+            guard offset.isFinite, width.isFinite, height.isFinite, sill.isFinite, sill >= 0,
+                  (isWindow || sill == 0), width >= 0.3, height >= 0.3, height + sill <= wall.height,
+                  offset - width / 2 >= 0, offset + width / 2 <= wall.length else {
+                throw ProjectError.invalid("The opening dimensions and sill must fit within the wall.")
+            }
+            guard wall.openings.filter({ $0.id != openingID }).allSatisfy({
+                offset + width / 2 <= $0.offset - $0.width / 2 + 1e-9 || offset - width / 2 >= $0.offset + $0.width / 2 - 1e-9
+            }) else { throw ProjectError.invalid("Openings cannot overlap.") }
+            var opening = wall.openings[openingIndex]
+            opening.offset = offset; opening.width = width; opening.height = height
+            opening.storedSillHeight = isWindow ? sill : nil
+            opening.hinge = isWindow ? nil : hinge; opening.swing = isWindow ? nil : swing
+            project.walls[index].openings[openingIndex] = opening
         case let .deleteDoor(wallID, openingID):
             guard let index = project.walls.firstIndex(where: { $0.id == wallID }),
                   project.walls[index].openings.contains(where: { $0.id == openingID }) else {
@@ -194,7 +220,7 @@ enum Operation: Codable {
 
 extension Project {
     func validate() throws {
-        guard formatVersion == 4 else { throw ProjectError.invalid("Unsupported project version \(formatVersion).") }
+        guard formatVersion == 5 else { throw ProjectError.invalid("Unsupported project version \(formatVersion).") }
         var ids = Set<UUID>()
         for level in levels {
             guard ids.insert(level.id).inserted, !level.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, level.name.count <= 100,
@@ -207,7 +233,9 @@ extension Project {
             var previousEnd = 0.0
             for opening in sortedOpenings {
                 guard opening.offset - opening.width / 2 >= previousEnd - 1e-9 else { throw ProjectError.invalid("The file contains overlapping openings.") }
-                guard ids.insert(opening.id).inserted, opening.width.isFinite, opening.height.isFinite, opening.offset.isFinite, opening.width > 0, opening.height > 0, opening.height + opening.sillHeight <= wall.height, opening.offset - opening.width / 2 >= 0, opening.offset + opening.width / 2 <= wall.length else { throw ProjectError.invalid("The file contains an invalid opening.") }
+                guard ids.insert(opening.id).inserted, opening.width.isFinite, opening.height.isFinite, opening.offset.isFinite, opening.width > 0, opening.height > 0, opening.sillHeight.isFinite, opening.sillHeight >= 0,
+                      (opening.kind == .window || opening.storedSillHeight == nil),
+                      (opening.kind != .window || (opening.hinge == nil && opening.swing == nil)), opening.height + opening.sillHeight <= wall.height, opening.offset - opening.width / 2 >= 0, opening.offset + opening.width / 2 <= wall.length else { throw ProjectError.invalid("The file contains an invalid opening.") }
                 previousEnd = opening.offset + opening.width / 2
             }
         }
@@ -228,6 +256,23 @@ extension Project {
                 throw ProjectError.invalid("The file contains an invalid room label.")
             }
         }
+    }
+}
+
+/// A 90-degree schematic swing for a hinged door, in plan coordinates.
+func doorSwingArc(wall: Wall, opening: Opening, steps: Int = 12) -> [PlanPoint] {
+    guard opening.kind != .window, wall.length >= 0.1, opening.width > 0, steps > 0 else { return [] }
+    let dx = (wall.end.x - wall.start.x) / wall.length, dy = (wall.end.y - wall.start.y) / wall.length
+    let atStart = opening.hinge != .end
+    let hingeOffset = opening.offset + (atStart ? -opening.width / 2 : opening.width / 2)
+    let hinge = PlanPoint(x: wall.start.x + dx * hingeOffset, y: wall.start.y + dy * hingeOffset)
+    let along = atStart ? 1.0 : -1.0
+    let side = opening.swing == .right ? -1.0 : 1.0
+    return (0...steps).map { i in
+        let angle = Double(i) * .pi / (2 * Double(steps))
+        let x = along * dx * cos(angle) - side * dy * sin(angle)
+        let y = along * dy * cos(angle) + side * dx * sin(angle)
+        return PlanPoint(x: hinge.x + opening.width * x, y: hinge.y + opening.width * y)
     }
 }
 
@@ -363,7 +408,7 @@ private func isSimplePolygon(_ points: [PlanPoint]) -> Bool {
 enum ProjectCodec {
     static func decode(_ data: Data) throws -> Project {
         var project = try JSONDecoder().decode(Project.self, from: data)
-        if (1...3).contains(project.formatVersion) { project.formatVersion = 4 }
+        if (1...4).contains(project.formatVersion) { project.formatVersion = 5 }
         try project.validate()
         return project
     }
