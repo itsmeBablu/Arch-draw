@@ -331,6 +331,49 @@ final class ProjectTests: XCTestCase {
         XCTAssertEqual(history.project, before)
         XCTAssertThrowsError(try ProjectTools.walls(on: UUID(), in: before))
     }
+    func testSplitWallTransfersOpeningsAndSupportsUndoRedo() throws {
+        var history = ProjectHistory()
+        try history.perform(.addWall(.init(x: 0, y: 0), .init(x: 6, y: 0)))
+        let wallID = try XCTUnwrap(history.project.walls.first?.id)
+        try history.perform(.addDoor(wallID))
+        let original = history.project
+        let doorID = try XCTUnwrap(original.walls.first?.openings.first?.id)
+        let command = Operation.splitWall(wallID, distance: 1.5)
+        let decoded = try JSONDecoder().decode(Operation.self, from: JSONEncoder().encode(command))
+        try history.perform(decoded)
+        XCTAssertEqual(history.project.walls.count, 2)
+        XCTAssertEqual(history.project.walls[0].id, wallID)
+        XCTAssertEqual(history.project.walls[0].length, 1.5, accuracy: 1e-8)
+        XCTAssertEqual(history.project.walls[1].length, 4.5, accuracy: 1e-8)
+        XCTAssertEqual(history.project.walls[1].openings[0].id, doorID)
+        XCTAssertEqual(history.project.walls[1].openings[0].offset, 1.5, accuracy: 1e-8)
+        try history.project.validate()
+        let split = history.project
+        history.undo(); XCTAssertEqual(history.project, original)
+        history.redo(); XCTAssertEqual(history.project, split)
+    }
+    func testSplitWallRejectsOpeningAndSmallSegmentsAtomically() throws {
+        var history = ProjectHistory()
+        try history.perform(.addWall(.init(x: 0, y: 0), .init(x: 4, y: 0)))
+        let id = try XCTUnwrap(history.project.walls.first?.id)
+        try history.perform(.addDoor(id))
+        let before = history.project
+        XCTAssertThrowsError(try history.perform(.splitWall(id, distance: 2)))
+        XCTAssertThrowsError(try history.perform(.splitWall(id, distance: 0.05)))
+        XCTAssertEqual(history.project, before)
+    }
+    func testSplittingNamedRoomPreservesLabelAndUndoRestoresIt() throws {
+        var history = ProjectHistory(project: try StudioHouseExample.make())
+        let before = history.project
+        let wall = try XCTUnwrap(before.walls.last)
+        try history.perform(.splitWall(wall.id, distance: wall.length / 2))
+        let label = try XCTUnwrap(history.project.roomLabels?.first)
+        XCTAssertEqual(label.id, before.roomLabels?.first?.id)
+        XCTAssertEqual(label.name, "Studio")
+        let room = try XCTUnwrap(history.project.detectedRooms().first)
+        XCTAssertEqual(Set(label.wallIDs), Set(room.wallIDs))
+        history.undo(); XCTAssertEqual(history.project, before)
+    }
     func testInvalidFilesAndDegenerateWallsAreRejected() throws {
         var project = Project()
         XCTAssertThrowsError(try Operation.addWall(.init(x: 0, y: 0), .init(x: 0, y: 0)).apply(to: &project))

@@ -412,6 +412,9 @@ struct WallInspector: View {
             HStack {
                 Button("Add door") { store.perform(.addDoor(wall.id)) }
                 Button("Add window") { store.perform(.addWindow(wall.id)) }
+            }
+            HStack {
+                Button("Split in half") { store.perform(.splitWall(wall.id, distance: wall.length / 2)) }
                 Button("Delete wall", role: .destructive) { store.perform(.deleteWall(wall.id)) }
             }
             if !wall.openings.isEmpty {

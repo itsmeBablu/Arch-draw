@@ -33,7 +33,7 @@ SwiftUI Canvas supplies the 2D drawing surface and the editor uses SwiftUI gestu
 
 ## Verification and remaining architecture
 
-On Linux with Swift 6.0.3, `swift build` succeeded and `swift test` passed 29 tests covering wall and opening validation, persistence, snapping, simple room areas, command replay and undo/redo. These tests do not compile SwiftUI, SceneKit or either Apple app target. Xcode 15 or newer is required to build those targets and verify device behavior.
+On Linux with Swift 6.0.3, `swift build` succeeded and `swift test` passed 32 tests covering wall and opening validation, persistence, snapping, simple room areas, command replay and undo/redo. These tests do not compile SwiftUI, SceneKit or either Apple app target. Xcode 15 or newer is required to build those targets and verify device behavior.
 
 The pure Swift package currently groups model, geometry, codec, operations, history, and a summary query in one module to keep the initial dependency graph small. The Apple targets compile that shared source alongside SwiftUI and SceneKit. As the model grows, the app should consume a proper public core package; rendering and platform UI should depend on core, never the reverse. SceneKit renders the same walls and openings read by Canvas. Canvas is a system drawing abstraction, not a promise of direct Metal control; SceneKit uses Apple's graphics stack. Performance and the longer-term 3D framework choice require profiling on target hardware.
 
@@ -60,3 +60,5 @@ The recovery draft is a single shared in-process project, not a document library
 Use **Project → Open example house** to create a fresh sample, or import `Examples/StudioHouse.json`. It is one 8 × 6 m studio with one door, one window and simple furniture. Its 48 m² is measured to wall centre lines; it is a software example, not a complete house or construction-ready plan. The preview in `previews/studio-house-plan.png` is generated from the saved model, not an iOS screenshot. The app action needs Apple-platform testing.
 
 `ProjectTools.walls` provides a targeted level query, and `ProjectTools.preview` validates a proposal without changing the source. `ProjectHistory.performBatch` validates all operations before committing them as one undoable change. These deterministic building blocks are not a live chatbot or a complete assistant tool protocol. The repository-local `.agents/skills/smartbau-architectural-editing/SKILL.md` describes how future coding agents should extend the model and verify changes; it is separate from the app's runtime tools.
+
+The wall inspector can split a wall at its midpoint. The operation retains opening IDs and positions, preserves room labels when the boundary is unchanged, and rejects splits through openings; it is undoable. This does not yet create a full parametric wall-join or partition system.

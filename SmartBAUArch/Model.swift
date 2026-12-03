@@ -89,6 +89,8 @@ enum Operation: Codable {
     case deleteFurniture(UUID)
     case updateWall(UUID, length: Double, height: Double, thickness: Double)
     case insertOpening(wallID: UUID, openingID: UUID, kind: OpeningKind?)
+    case splitWall(wallID: UUID, distance: Double, newWallID: UUID)
+    static func splitWall(_ wallID: UUID, distance: Double) -> Self { .splitWall(wallID: wallID, distance: distance, newWallID: UUID()) }
     case setWallThickness(UUID, Double)
     case moveWall(UUID, dx: Double, dy: Double)
     case updateDoor(wallID: UUID, openingID: UUID, offset: Double, width: Double, height: Double)
@@ -163,6 +165,34 @@ enum Operation: Codable {
                 throw ProjectError.invalid("There is not enough clear space on this wall for the opening.")
             }
             project.walls[index].openings.append(Opening(id: openingID, kind: kind, offset: offset, width: width, height: height))
+        case let .splitWall(wallID, distance, newWallID):
+            guard let index = project.walls.firstIndex(where: { $0.id == wallID }) else { throw ProjectError.invalid("Wall no longer exists.") }
+            let wall = project.walls[index]
+            guard distance.isFinite, distance >= 0.1, wall.length - distance >= 0.1,
+                  !project.walls.contains(where: { $0.id == newWallID }) else {
+                throw ProjectError.invalid("Both resulting walls must be at least 0.1 m long and have unique IDs.")
+            }
+            guard wall.openings.allSatisfy({
+                $0.offset + $0.width / 2 <= distance + 1e-9 || $0.offset - $0.width / 2 >= distance - 1e-9
+            }) else { throw ProjectError.invalid("Move the opening before splitting through it.") }
+            let fraction = distance / wall.length
+            let junction = PlanPoint(x: wall.start.x + (wall.end.x - wall.start.x) * fraction,
+                                     y: wall.start.y + (wall.end.y - wall.start.y) * fraction)
+            var first = wall; first.end = junction
+            first.openings = wall.openings.filter { $0.offset + $0.width / 2 <= distance + 1e-9 }
+            var second = wall; second.id = newWallID; second.start = junction
+            second.openings = wall.openings.filter { $0.offset - $0.width / 2 >= distance - 1e-9 }.map { opening in
+                var adjusted = opening; adjusted.offset -= distance; return adjusted
+            }
+            project.walls[index] = first
+            project.walls.insert(second, at: index + 1)
+            // A split leaves the boundary unchanged, so preserve associated room identity.
+            if var labels = project.roomLabels {
+                for i in labels.indices where labels[i].wallIDs.contains(wallID) {
+                    labels[i].wallIDs.append(newWallID)
+                }
+                project.roomLabels = labels
+            }
         case let .setWallThickness(id, thickness):
             guard let wall = project.walls.first(where: { $0.id == id }) else { throw ProjectError.invalid("Wall no longer exists.") }
             try Operation.updateWall(id, length: wall.length, height: wall.height, thickness: thickness).apply(to: &project)
