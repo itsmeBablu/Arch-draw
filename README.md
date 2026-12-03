@@ -1,5 +1,7 @@
 # SmartBAU Arch — first milestone
 
+For the prioritized backlog and a prompt for continuing in another account, see [NEXT_STEPS.md](NEXT_STEPS.md).
+
 A native SwiftUI architectural editor prototype for iPhone, iPad and Mac. This is an initial implementation, not a verified release: the core package builds and tests on Linux, but Apple SDKs are unavailable here. The target repository was empty. The `itsmeBablu/try-bau` web repository was inspected at revision `ba1e297`; this native prototype is independent and is not yet compatible with the web project format.
 
 ## Run on a Mac
