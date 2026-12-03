@@ -1,0 +1,44 @@
+# SmartBAU Arch — first milestone
+
+A native SwiftUI architectural editor prototype for iPhone, iPad and Mac. This is an initial implementation, not a verified release: the core package builds and tests on Linux, but Apple SDKs are unavailable here. The target repository was empty. The referenced `itsmeBablu/try-bau` repository returned HTTP 403, so no assumptions or code from it were used. Access to that repository (or an exported copy) is needed to assess integration and reuse.
+
+## Run on a Mac
+
+Requirements: Xcode 15 or newer and the iOS 17 / macOS 14 SDKs. In Terminal, from this directory:
+
+```sh
+open SmartBAUArch.xcodeproj
+```
+
+Select the shared iOS or macOS app scheme and a simulator or Mac destination, then build and run. For a physical device, select your development team in Signing & Capabilities. Run the independent model tests with `swift test`. The checked-in Xcode project contains separate iOS and macOS app targets.
+
+Draw by dragging in 2D; switch to Select and tap a wall to edit its dimensions, add a door or window, edit its dimensions and position, or delete it. Use Pan to move the plan, the zoom controls to change scale, and Snap to join nearby endpoints. Switch to 3D and drag to orbit. Save As exports JSON; Open imports it. Undo/redo apply to edits during the current session. New and Open ask before discarding unsaved changes.
+
+## What exists and limits
+
+The code provides an empty project, straight wall drawing and length labels, wall selection and numeric dimensions, one editable door or window opening per wall, approximate centre-line areas for simple isolated closed wall loops, a 3D wall representation with an actual opening, undo/redo snapshots, JSON export/import, and a compact wall inspector. The core model and command paths have Linux unit-test coverage; the UI and 3D paths have **not** been built or exercised on Apple platforms. They need device testing and any necessary compatibility fixes.
+
+The 2D canvas supports pan, button-based zoom and endpoint snapping. Multiselect, Pencil-specific behavior, connected wall joins, and room topology are not yet implemented. Door swing, window sill height and independent opening selection are not editable; the orange and cyan plan segments represent doors and windows, not detailed architectural symbols. Area is measured to wall centre lines, is not net floor area, and only isolated unbranched closed loops are detected; crossing walls and partitions are not modeled as room topology. There is no autosave, document association, or native document-based editing. Save As and Open are explicit; New and Open warn before discarding unsaved changes. 3D orbit is provided by SceneKit and its camera resets when the scene rebuilds. No project-sharing integration, furniture or multi-floor support is claimed.
+
+## Architecture and roadmap
+
+`Model.swift` contains stable UUIDs, metre-based plan coordinates, versioned Codable data and validated operations. `ProjectHistory` applies Codable operations to a copy, validates before committing, and keeps undo/redo snapshots; the SwiftUI `ProjectStore` publishes that state. `ProjectCodec` provides validated JSON persistence, and `ProjectSummary` is a small local query. Commands carry stable IDs for replay. The current synthesized command JSON is experimental and needs an explicitly versioned wire schema before long-term logs or external integrations. Both renderers read the same authoritative model. The same operations can later sit behind a provider-independent assistant adapter, with targeted read-only queries and proposed operation review; no AI provider or chatbot is included. `ProjectDocument` handles JSON serialization; unsupported versions are rejected, and explicit migration functions should be added before introducing a new version. Snapshot history is simple but should become bounded or command-inverse based for large projects.
+
+SwiftUI Canvas supplies the 2D drawing surface and adapts input to touch, Pencil-as-touch, and pointer; it does not by itself promise a particular GPU implementation. SceneKit renders the basic 3D scene using Apple's rendering stack and supports camera controls; it is useful for a prototype but future rendering requirements and framework lifecycle should be reassessed. Neither renderer is the source of truth. Scene geometry is regenerated from the model and does not perform structural or engineering calculations. The current compact toolbar is shared across devices; responsive inspectors, touch gestures, pointer affordances and broader keyboard navigation need further work.
+
+1. **Stabilize this slice:** build on Apple devices, fix compatibility, add document lifecycle and unsaved-change handling, pan/zoom, snapping, opening editing, accessibility, and more tests.
+2. **Architectural editing:** wall joins and constraints, rooms/areas, floors, doors/windows, objects and materials, precise selection and richer 2D/3D editing; define a versioned dWalkScan interchange after its actual format is available.
+3. **Animation and simulation:** introduce a time-based presentation layer for visual motion, lighting and illustrative airflow. Physically accurate simulations require separate validated models and must be clearly labelled.
+4. **Assistant:** add small project summaries and scoped queries, deterministic validated operations, preview and user approval for consequential edits, and replaceable provider adapters. Do not send the whole project by default.
+
+## Verification and remaining architecture
+
+On Linux with Swift 6.0.3, `swift build` succeeded and `swift test` passed 15 tests covering wall and opening validation, persistence, snapping, simple room areas, command replay and undo/redo. These tests do not compile SwiftUI, SceneKit or either Apple app target. Xcode 15 or newer is required to build those targets and verify device behavior.
+
+The pure Swift package currently groups model, geometry, codec, operations, history, and a summary query in one module to keep the initial dependency graph small. The Apple targets compile that shared source alongside SwiftUI and SceneKit. As the model grows, the app should consume a proper public core package; rendering and platform UI should depend on core, never the reverse. SceneKit renders the same walls and openings read by Canvas. Canvas is a system drawing abstraction, not a promise of direct Metal control; SceneKit uses Apple's graphics stack. Performance and the longer-term 3D framework choice require profiling on target hardware.
+
+The current editor is a common compact layout, not yet the requested iPhone bottom sheet, iPad side inspector, or Mac sidebar. Pencil-specific interaction, pointer hover, richer shortcuts, independent opening selection, and device adaptation remain work. Simple detected room loops can have persistent names keyed by their wall IDs. They remain derived centre-line areas rather than a full room topology model. `moveWall` currently moves a wall alone and does not maintain connected joins. Structured command replay works on the same initial state; proposal review, scoped room/level queries, an AI provider protocol and durable versioned command logs are future work. Any assistant should propose validated operations, allow human review for consequential changes, and use only targeted context; no AI provider is coupled to core.
+
+Animation should be a separate presentation layer driven by project objects and time; visual airflow is illustrative unless a separately validated engineering model is added. File version 3 is validated, versions 1 and 2 are migrated on import, and unsupported versions are rejected. A future schema change needs explicit version-to-version migration and fixtures before release.
+
+The current editor also contains level selection and basic sofa, table, and chair placeholders, with numeric position, size, and rotation editing. The same model feeds both 2D and 3D. They do not yet have detailed furniture geometry, collision handling, or a full catalog. New Apple UI code is syntax-parsed on Linux only; actual device layout, interactions, and 3D rendering remain unverified. Device images under `previews/` are illustrations, not simulator screenshots.

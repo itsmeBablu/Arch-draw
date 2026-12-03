@@ -1,0 +1,389 @@
+import SwiftUI
+import SceneKit
+
+struct EditorView: View {
+    @StateObject private var store = ProjectStore()
+    @State private var tool: PlanTool = .draw
+    @State private var zoom: CGFloat = 1
+    @State private var pan: CGSize = .zero
+    @State private var panAtStart: CGSize = .zero
+    @State private var snapping = true
+    @State private var show3D = false
+    @State private var activeLevelID = Level.groundID
+    @State private var furnitureKind: FurnitureKind = .sofa
+    @State private var selectedFurnitureID: UUID?
+    @State private var selectedRoomWallIDs: [UUID] = []
+    @State private var addingLevel = false
+    @State private var levelName = ""
+    @State private var levelElevation = "3.0"
+    @State private var importing = false
+    @State private var exporting = false
+    @State private var exportSnapshot = Project()
+    @State private var pendingAction: PendingAction?
+    @State private var confirmDiscard = false
+    @State private var draftStart: CGPoint?
+    @State private var draftEnd: CGPoint?
+    private var scale: CGFloat { 60 * zoom }
+    private enum PlanTool: String, CaseIterable { case draw = "Draw", select = "Select", pan = "Pan", furnish = "Furnish" }
+    private enum PendingAction { case new, open }
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                HStack {
+                    Picker("Tool", selection: $tool) { ForEach(PlanTool.allCases, id: \.self) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented).frame(maxWidth: 330)
+                    Spacer()
+                    Picker("View", selection: $show3D) { Text("2D").tag(false); Text("3D").tag(true) }.pickerStyle(.segmented).frame(width: 120)
+                }.padding(10)
+                HStack {
+                    Picker("Level", selection: $activeLevelID) {
+                        ForEach(store.project.levels) { level in Text(level.name).tag(level.id) }
+                    }.onChange(of: activeLevelID) { _, _ in store.selectedID = nil; selectedRoomWallIDs = []; selectedFurnitureID = nil }
+                    Button { levelName = "Level \(store.project.levels.count + 1)"; addingLevel = true } label: { Label("Add level", systemImage: "plus") }
+                    Spacer()
+                }.padding(.horizontal, 12)
+                if !show3D && tool == .furnish {
+                    Picker("Furniture", selection: $furnitureKind) {
+                        ForEach(FurnitureKind.allCases, id: \.self) { Text($0.rawValue.capitalized).tag($0) }
+                    }.pickerStyle(.segmented).padding(.horizontal, 12)
+                }
+                if !show3D {
+                    HStack {
+                        Toggle("Snap", isOn: $snapping).toggleStyle(.button)
+                        Spacer()
+                        Button { zoom = max(0.35, zoom / 1.25) } label: { Label("Zoom out", systemImage: "minus.magnifyingglass") }.labelStyle(.iconOnly)
+                        Button("Reset view") { zoom = 1; pan = .zero; panAtStart = .zero }.font(.caption)
+                        Button { zoom = min(3, zoom * 1.25) } label: { Label("Zoom in", systemImage: "plus.magnifyingglass") }.labelStyle(.iconOnly)
+                    }.padding(.horizontal, 12).padding(.bottom, 8)
+                }
+                if show3D {
+                    SceneView(scene: makeScene(project: store.project), options: [.allowsCameraControl, .autoenablesDefaultLighting]).frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    plan
+                }
+                if let wall = store.selectedWall {
+                    ScrollView { WallInspector(wall: wall, store: store).id(wall.id) }.frame(maxHeight: 260)
+                } else if let item = selectedFurniture {
+                    FurnitureInspector(item: item, store: store).id(item.id)
+                } else if let room = selectedRoom {
+                    RoomInspector(room: room, levelID: activeLevelID, store: store).id(room.wallIDs.map(\.uuidString).joined())
+                } else {
+                    Text(show3D ? "Drag to orbit • Pinch or scroll to zoom" : (tool == .draw ? "Drag to draw a wall • Endpoints snap when nearby" : tool == .select ? "Tap a wall, room or object to select it" : tool == .furnish ? "Tap to place furniture" : "Drag to move the plan"))
+                        .font(.caption).foregroundStyle(.secondary).padding(10)
+                }
+            }
+            .navigationTitle("SmartBAU Arch")
+            .onChange(of: store.project) { _, project in
+                if !project.levels.contains(where: { $0.id == activeLevelID }) { activeLevelID = Level.groundID }
+                if selectedRoom == nil { selectedRoomWallIDs = [] }
+                if selectedFurniture == nil { selectedFurnitureID = nil }
+            }
+            .alert("Add level", isPresented: $addingLevel) {
+                TextField("Name", text: $levelName)
+                TextField("Elevation in metres", text: $levelElevation)
+                Button("Add") {
+                    guard let elevation = Double(levelElevation) else { store.message = "Enter a numeric elevation in metres."; return }
+                    let level = Level(id: UUID(), name: levelName, elevation: elevation)
+                    store.perform(.addLevel(level))
+                    if store.project.levels.contains(where: { $0.id == level.id }) { activeLevelID = level.id }
+                }
+                Button("Cancel", role: .cancel) { }
+            } message: { Text("Enter the level elevation relative to the ground floor.") }
+            .toolbar {
+                ToolbarItemGroup {
+                    Menu {
+                        Button { request(.new) } label: { Label("New", systemImage: "doc.badge.plus") }
+                        Button { request(.open) } label: { Label("Open", systemImage: "folder") }
+                        Button { exportSnapshot = store.project; exporting = true } label: { Label("Save As", systemImage: "square.and.arrow.down") }
+                    } label: { Label("Project", systemImage: "ellipsis.circle") }
+                    Button { store.undo() } label: { Label("Undo", systemImage: "arrow.uturn.backward") }.disabled(!store.canUndo).keyboardShortcut("z", modifiers: .command)
+                    Button { store.redo() } label: { Label("Redo", systemImage: "arrow.uturn.forward") }.disabled(!store.canRedo).keyboardShortcut("z", modifiers: [.command, .shift])
+                }
+            }
+            .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
+                do {
+                    let url = try result.get(); let access = url.startAccessingSecurityScopedResource(); defer { if access { url.stopAccessingSecurityScopedResource() } }
+                    let project = try ProjectCodec.decode(Data(contentsOf: url)); store.replace(with: project); activeLevelID = Level.groundID; selectedRoomWallIDs = []
+                } catch { store.message = error.localizedDescription }
+            }
+            .fileExporter(isPresented: $exporting, document: ProjectDocument(project: exportSnapshot), contentType: .json, defaultFilename: "SmartBAU-Project") { result in
+                switch result {
+                case .success: store.markSaved(exportSnapshot)
+                case let .failure(error): store.message = error.localizedDescription
+                }
+            }
+            .confirmationDialog("Discard unsaved changes?", isPresented: $confirmDiscard, titleVisibility: .visible) {
+                Button("Discard Changes", role: .destructive) { if let action = pendingAction { execute(action) }; pendingAction = nil }
+                Button("Cancel", role: .cancel) { pendingAction = nil }
+            } message: { Text("Save your project before continuing if you want to keep your changes.") }
+            .alert("SmartBAU Arch", isPresented: Binding(get: { store.message != nil }, set: { if !$0 { store.message = nil } })) { Button("OK") { store.message = nil } } message: { Text(store.message ?? "") }
+        }
+    }
+    private func request(_ action: PendingAction) {
+        if store.hasUnsavedChanges { pendingAction = action; confirmDiscard = true } else { execute(action) }
+    }
+    private func execute(_ action: PendingAction) {
+        switch action {
+        case .new: store.replace(with: Project()); activeLevelID = Level.groundID; selectedRoomWallIDs = []; draftStart = nil; draftEnd = nil
+        case .open: importing = true
+        }
+    }
+    private var plan: some View {
+        GeometryReader { geo in
+            let origin = CGPoint(x: geo.size.width / 2 + pan.width, y: geo.size.height / 2 + pan.height)
+            Canvas { context, size in
+                let grid: CGFloat = scale
+                var path = Path()
+                for i in Int(floor(-origin.x / grid))...Int(ceil((size.width - origin.x) / grid)) { let x = origin.x + CGFloat(i) * grid; path.move(to: CGPoint(x: x, y: 0)); path.addLine(to: CGPoint(x: x, y: size.height)) }
+                for i in Int(floor(-origin.y / grid))...Int(ceil((size.height - origin.y) / grid)) { let y = origin.y + CGFloat(i) * grid; path.move(to: CGPoint(x: 0, y: y)); path.addLine(to: CGPoint(x: size.width, y: y)) }
+                context.stroke(path, with: .color(.gray.opacity(0.15)), lineWidth: 1)
+                for room in store.project.detectedRooms(on: activeLevelID) {
+                    var shape = Path()
+                    if let first = room.boundary.first {
+                        shape.move(to: screen(first, origin))
+                        for point in room.boundary.dropFirst() { shape.addLine(to: screen(point, origin)) }
+                        shape.closeSubpath()
+                        context.fill(shape, with: .color(.teal.opacity(0.08)))
+                        let name = store.project.roomLabels?.first(where: { $0.levelID == activeLevelID && Set($0.wallIDs) == Set(room.wallIDs) })?.name ?? "Room"
+                        context.draw(Text(name + " · " + String(format: "%.2f m² (centre-line)", room.area)).font(.caption), at: screen(room.labelPosition, origin))
+                    }
+                }
+                for wall in store.project.walls(on: activeLevelID) {
+                    let a = screen(wall.start, origin); let b = screen(wall.end, origin)
+                    var line = Path(); line.move(to: a); line.addLine(to: b)
+                    context.stroke(line, with: .color(wall.id == store.selectedID ? .blue : .primary), style: StrokeStyle(lineWidth: max(4, wall.thickness * scale), lineCap: .butt))
+                    for opening in wall.openings {
+                        let dx = (b.x-a.x)/wall.length, dy = (b.y-a.y)/wall.length
+                        let p = CGPoint(x: a.x + dx * (opening.offset-opening.width/2), y: a.y + dy * (opening.offset-opening.width/2))
+                        let q = CGPoint(x: a.x + dx * (opening.offset+opening.width/2), y: a.y + dy * (opening.offset+opening.width/2))
+                        var gap = Path(); gap.move(to: p); gap.addLine(to: q)
+                        context.stroke(gap, with: .color(opening.kind == .window ? .cyan : .orange), lineWidth: max(4, wall.thickness * scale))
+                    }
+                    context.draw(Text(String(format: "%.2f m", wall.length)).font(.caption), at: CGPoint(x: (a.x+b.x)/2, y: (a.y+b.y)/2 - 16))
+                }
+                for item in (store.project.furniture ?? []).filter({ $0.levelID == activeLevelID }) {
+                    let points = furnitureCorners(item)
+                    var shape = Path()
+                    shape.move(to: screen(points[0], origin))
+                    for point in points.dropFirst() { shape.addLine(to: screen(point, origin)) }
+                    shape.closeSubpath()
+                    context.fill(shape, with: .color(item.id == selectedFurnitureID ? .blue.opacity(0.35) : .brown.opacity(0.25)))
+                    context.stroke(shape, with: .color(item.id == selectedFurnitureID ? .blue : .brown), lineWidth: 2)
+                    context.draw(Text(item.kind.rawValue.capitalized).font(.caption2), at: screen(item.position, origin))
+                }
+                if let a = draftStart, let b = draftEnd { var line = Path(); line.move(to: a); line.addLine(to: b); context.stroke(line, with: .color(.blue.opacity(0.6)), lineWidth: 4) }
+            }
+            .background(Color.gray.opacity(0.05)).contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: (tool == .select || tool == .furnish) ? 0 : 3).onChanged { value in
+                switch tool {
+                case .draw:
+                    draftStart = screen(snap(point(value.startLocation, origin)), origin)
+                    draftEnd = screen(snap(point(value.location, origin)), origin)
+                case .pan:
+                    pan = CGSize(width: panAtStart.width + value.translation.width, height: panAtStart.height + value.translation.height)
+                case .select, .furnish: break
+                }
+            }.onEnded { value in
+                switch tool {
+                case .draw:
+                    store.perform(.addWall(snap(point(value.startLocation, origin)), snap(point(value.location, origin)), levelID: activeLevelID))
+                    draftStart = nil; draftEnd = nil
+                case .select:
+                    let p = point(value.location, origin)
+                    selectedFurnitureID = (store.project.furniture ?? []).reversed().first(where: { $0.levelID == activeLevelID && contains(p, polygon: furnitureCorners($0)) })?.id
+                    store.selectedID = selectedFurnitureID == nil ? store.project.walls(on: activeLevelID).reversed().first(where: { distance(p, to: $0) < Double(15 / scale) })?.id : nil
+                    selectedRoomWallIDs = store.selectedID == nil && selectedFurnitureID == nil ? (store.project.detectedRooms(on: activeLevelID).first(where: { contains(p, polygon: $0.boundary) })?.wallIDs ?? []) : []
+                case .furnish:
+                    let item = Furniture.make(furnitureKind, at: point(value.location, origin), levelID: activeLevelID)
+                    store.perform(.addFurniture(item)); selectedFurnitureID = item.id; store.selectedID = nil; selectedRoomWallIDs = []; tool = .select
+                case .pan: panAtStart = pan
+                }
+            })
+        }
+    }
+    private var selectedFurniture: Furniture? { (store.project.furniture ?? []).first { $0.id == selectedFurnitureID && $0.levelID == activeLevelID } }
+    private func furnitureCorners(_ item: Furniture) -> [PlanPoint] {
+        let c = cos(item.rotation), s = sin(item.rotation)
+        return [(-item.width/2, -item.depth/2), (item.width/2, -item.depth/2), (item.width/2, item.depth/2), (-item.width/2, item.depth/2)].map { x, y in
+            PlanPoint(x: item.position.x + x*c - y*s, y: item.position.y + x*s + y*c)
+        }
+    }
+    private var selectedRoom: DetectedRoom? { store.project.detectedRooms(on: activeLevelID).first { Set($0.wallIDs) == Set(selectedRoomWallIDs) } }
+    private func contains(_ point: PlanPoint, polygon: [PlanPoint]) -> Bool {
+        guard polygon.count >= 3 else { return false }
+        var inside = false
+        var j = polygon.count - 1
+        for i in polygon.indices {
+            let a = polygon[i], b = polygon[j]
+            if (a.y > point.y) != (b.y > point.y) && point.x < (b.x-a.x) * (point.y-a.y) / (b.y-a.y) + a.x { inside.toggle() }
+            j = i
+        }
+        return inside
+    }
+    private func snap(_ p: PlanPoint) -> PlanPoint { snapping ? snappedEndpoint(p, walls: store.project.walls(on: activeLevelID), tolerance: Double(12 / scale)) : p }
+    private func screen(_ p: PlanPoint, _ origin: CGPoint) -> CGPoint { CGPoint(x: origin.x + p.x * scale, y: origin.y + p.y * scale) }
+    private func point(_ p: CGPoint, _ origin: CGPoint) -> PlanPoint { PlanPoint(x: (p.x-origin.x)/scale, y: (p.y-origin.y)/scale) }
+    private func distance(_ p: PlanPoint, to wall: Wall) -> Double {
+        let dx = wall.end.x-wall.start.x, dy = wall.end.y-wall.start.y
+        let t = max(0, min(1, ((p.x-wall.start.x)*dx + (p.y-wall.start.y)*dy)/(dx*dx+dy*dy)))
+        return hypot(p.x-wall.start.x-t*dx, p.y-wall.start.y-t*dy)
+    }
+}
+
+struct FurnitureInspector: View {
+    let item: Furniture
+    @ObservedObject var store: ProjectStore
+    @State private var x = "", y = "", width = "", depth = "", angle = ""
+    var body: some View {
+        VStack(alignment: .leading) {
+            Text(item.kind.rawValue.capitalized + " · metres and degrees").font(.headline)
+            HStack {
+                field("X", $x); field("Y", $y); field("Width", $width); field("Depth", $depth); field("Angle", $angle)
+            }
+            HStack {
+                Button("Apply") {
+                    guard let px = Double(x), let py = Double(y), let w = Double(width), let d = Double(depth), let a = Double(angle) else { store.message = "Enter numeric values using a decimal point."; return }
+                    var updated = item
+                    updated.position = PlanPoint(x: px, y: py); updated.width = w; updated.depth = d; updated.rotation = a * .pi / 180
+                    store.perform(.updateFurniture(updated))
+                }
+                Button("Delete", role: .destructive) { store.perform(.deleteFurniture(item.id)) }
+            }
+        }.padding(12).background(.bar).onAppear(perform: refresh).onChange(of: item) { _, _ in refresh() }
+    }
+    private func field(_ label: String, _ value: Binding<String>) -> some View {
+        VStack(alignment: .leading) { Text(label).font(.caption); TextField(label, text: value).textFieldStyle(.roundedBorder) }
+    }
+    private func refresh() {
+        x = String(format: "%.2f", item.position.x); y = String(format: "%.2f", item.position.y)
+        width = String(format: "%.2f", item.width); depth = String(format: "%.2f", item.depth); angle = String(format: "%.1f", item.rotation * 180 / .pi)
+    }
+}
+
+struct RoomInspector: View {
+    let room: DetectedRoom
+    let levelID: UUID
+    @ObservedObject var store: ProjectStore
+    @State private var name = ""
+    private var label: RoomLabel? { store.project.roomLabels?.first { $0.levelID == levelID && Set($0.wallIDs) == Set(room.wallIDs) } }
+    var body: some View {
+        HStack {
+            VStack(alignment: .leading) {
+                Text("Room · \(String(format: "%.2f", room.area)) m² centre-line").font(.headline)
+                TextField("Room name", text: $name).textFieldStyle(.roundedBorder)
+            }
+            Button("Rename") {
+                store.perform(.renameRoom(RoomLabel(id: label?.id ?? UUID(), levelID: levelID, wallIDs: room.wallIDs, name: name)))
+            }
+        }.padding(12).background(.bar).onAppear { name = label?.name ?? "" }
+    }
+}
+
+struct WallInspector: View {
+    let wall: Wall
+    @ObservedObject var store: ProjectStore
+    @State private var length = ""
+    @State private var height = ""
+    @State private var thickness = ""
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Wall properties · metres").font(.headline)
+            HStack {
+                field("Length", text: $length); field("Height", text: $height); field("Thickness", text: $thickness)
+                Button("Apply") {
+                    guard let l = Double(length), let h = Double(height), let t = Double(thickness) else { store.message = "Enter numeric dimensions using a decimal point."; return }
+                    store.perform(.updateWall(wall.id, length: l, height: h, thickness: t))
+                }
+            }
+            HStack {
+                Button("Add door") { store.perform(.addDoor(wall.id)) }.disabled(!wall.openings.isEmpty)
+                Button("Add window") { store.perform(.addWindow(wall.id)) }.disabled(!wall.openings.isEmpty)
+                Button("Delete wall", role: .destructive) { store.perform(.deleteWall(wall.id)) }
+            }
+            if let opening = wall.openings.first {
+                DoorInspector(wallID: wall.id, opening: opening, store: store).id(opening.id)
+            }
+        }.padding(12).background(.bar).onAppear(perform: refresh).onChange(of: wall) { _, _ in refresh() }
+    }
+    private func field(_ title: String, text: Binding<String>) -> some View { VStack(alignment: .leading) { Text(title).font(.caption); TextField(title, text: text).textFieldStyle(.roundedBorder) }.frame(maxWidth: 130) }
+    private func refresh() { length = String(format: "%.2f", wall.length); height = String(format: "%.2f", wall.height); thickness = String(format: "%.2f", wall.thickness) }
+}
+
+struct DoorInspector: View {
+    let wallID: UUID
+    let opening: Opening
+    @ObservedObject var store: ProjectStore
+    @State private var offset = ""
+    @State private var width = ""
+    @State private var height = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("\(opening.kind == .window ? "Window" : "Door") · distance from wall start to centre, metres").font(.caption)
+            HStack {
+                field("Position", text: $offset)
+                field("Width", text: $width)
+                field("Height", text: $height)
+                Button("Apply") {
+                    guard let o = Double(offset), let w = Double(width), let h = Double(height) else {
+                        store.message = "Enter numeric dimensions using a decimal point."; return
+                    }
+                    store.perform(.updateDoor(wallID: wallID, openingID: opening.id, offset: o, width: w, height: h))
+                }
+            }
+            Button(opening.kind == .window ? "Remove window" : "Remove door", role: .destructive) { store.perform(.deleteDoor(wallID: wallID, openingID: opening.id)) }
+        }.onAppear(perform: refresh).onChange(of: opening) { _, _ in refresh() }
+    }
+    private func field(_ title: String, text: Binding<String>) -> some View {
+        VStack(alignment: .leading) { Text(title).font(.caption); TextField(title, text: text).textFieldStyle(.roundedBorder) }.frame(maxWidth: 130)
+    }
+    private func refresh() {
+        offset = String(format: "%.2f", opening.offset)
+        width = String(format: "%.2f", opening.width)
+        height = String(format: "%.2f", opening.height)
+    }
+}
+
+private func makeScene(project: Project) -> SCNScene {
+    let scene = SCNScene(); scene.background.contents = PlatformColor.background
+    let floor = SCNFloor(); floor.firstMaterial?.diffuse.contents = PlatformColor.floor
+    scene.rootNode.addChildNode(SCNNode(geometry: floor))
+    for wall in project.walls {
+        let dx = (wall.end.x-wall.start.x)/wall.length, dz = (wall.end.y-wall.start.y)/wall.length
+        let elevation = project.levels.first(where: { $0.id == (wall.levelID ?? Level.groundID) })?.elevation ?? 0
+        func segment(_ from: Double, _ to: Double, _ bottom: Double, _ top: Double) {
+            guard to > from, top > bottom else { return }
+            let box = SCNBox(width: to-from, height: top-bottom, length: wall.thickness, chamferRadius: 0)
+            box.firstMaterial?.diffuse.contents = PlatformColor.wall
+            let node = SCNNode(geometry: box); let middle = (from+to)/2
+            node.position = SCNVector3(Float(wall.start.x + dx*middle), Float(elevation + (bottom+top)/2), Float(wall.start.y + dz*middle))
+            node.eulerAngles.y = Float(-atan2(dz, dx)); scene.rootNode.addChildNode(node)
+        }
+        if let door = wall.openings.first {
+            let a = door.offset-door.width/2, b = door.offset+door.width/2
+            segment(0, a, 0, wall.height); segment(b, wall.length, 0, wall.height)
+            segment(a, b, 0, door.sillHeight); segment(a, b, door.sillHeight + door.height, wall.height)
+        } else { segment(0, wall.length, 0, wall.height) }
+    }
+    for item in project.furniture ?? [] {
+        let elevation = project.levels.first(where: { $0.id == item.levelID })?.elevation ?? 0
+        let height: Double = item.kind == .chair ? 0.8 : item.kind == .sofa ? 0.8 : 0.75
+        let box = SCNBox(width: item.width, height: height, length: item.depth, chamferRadius: 0.03)
+        box.firstMaterial?.diffuse.contents = PlatformColor.furniture
+        let node = SCNNode(geometry: box)
+        node.position = SCNVector3(Float(item.position.x), Float(elevation + height / 2), Float(item.position.y))
+        node.eulerAngles.y = Float(-item.rotation)
+        scene.rootNode.addChildNode(node)
+    }
+    let camera = SCNCamera(); camera.zFar = 5000
+    let node = SCNNode(); node.camera = camera; node.position = SCNVector3(8, 10, 12)
+    node.look(at: SCNVector3(0, 0, 0)); scene.rootNode.addChildNode(node)
+    return scene
+}
+#if os(macOS)
+import AppKit
+private enum PlatformColor { static let background = NSColor.windowBackgroundColor; static let floor = NSColor.lightGray; static let wall = NSColor.systemTeal; static let furniture = NSColor.systemBrown }
+#else
+import UIKit
+private enum PlatformColor { static let background = UIColor.systemBackground; static let floor = UIColor.lightGray; static let wall = UIColor.systemTeal; static let furniture = UIColor.systemBrown }
+#endif

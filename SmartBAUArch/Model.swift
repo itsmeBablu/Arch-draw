@@ -1,0 +1,374 @@
+import Foundation
+
+// All distances are metres, in a right-handed plan with y mapped to 3D z.
+struct PlanPoint: Codable, Equatable {
+    var x: Double
+    var y: Double
+    func distance(to other: Self) -> Double { hypot(other.x - x, other.y - y) }
+}
+enum OpeningKind: String, Codable { case door, window }
+struct Opening: Codable, Identifiable, Equatable {
+    var id = UUID()
+    var kind: OpeningKind? = nil // nil is a door in version 1 files created before windows existed.
+    var sillHeight: Double { kind == .window ? 0.9 : 0 }
+    var offset: Double // Distance along the wall's centre line, measured to opening centre.
+    var width: Double = 0.9
+    var height: Double = 2.1
+}
+struct Wall: Codable, Identifiable, Equatable {
+    var id = UUID()
+    var start: PlanPoint
+    var end: PlanPoint
+    var levelID: UUID? = nil
+    var height: Double = 2.7
+    var thickness: Double = 0.2
+    var openings: [Opening] = []
+    var length: Double { start.distance(to: end) }
+}
+struct Level: Codable, Equatable, Identifiable {
+    static let groundID = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
+    var id: UUID
+    var name: String
+    var elevation: Double
+    static let ground = Level(id: groundID, name: "Ground floor", elevation: 0)
+}
+struct RoomLabel: Codable, Equatable, Identifiable {
+    var id: UUID
+    var levelID: UUID
+    var wallIDs: [UUID]
+    var name: String
+}
+enum FurnitureKind: String, Codable, CaseIterable { case sofa, table, chair }
+struct Furniture: Codable, Identifiable, Equatable {
+    var id: UUID
+    var levelID: UUID
+    var kind: FurnitureKind
+    var position: PlanPoint
+    var width: Double
+    var depth: Double
+    var rotation: Double // radians
+    static func make(_ kind: FurnitureKind, at point: PlanPoint, levelID: UUID) -> Furniture {
+        let size: (Double, Double) = kind == .sofa ? (2, 0.9) : kind == .table ? (1.4, 0.8) : (0.5, 0.5)
+        return Furniture(id: UUID(), levelID: levelID, kind: kind, position: point, width: size.0, depth: size.1, rotation: 0)
+    }
+}
+struct Project: Codable, Equatable {
+    var formatVersion = 3
+    var name = "Untitled Project"
+    var walls: [Wall] = []
+    // Missing values decode older files. The ground level has a fixed, reserved ID.
+    var additionalLevels: [Level]? = nil
+    var roomLabels: [RoomLabel]? = nil
+    var furniture: [Furniture]? = nil
+    var levels: [Level] { [Level.ground] + (additionalLevels ?? []) }
+    func walls(on levelID: UUID) -> [Wall] { walls.filter { ($0.levelID ?? Level.groundID) == levelID } }
+}
+
+enum ProjectError: LocalizedError {
+    case invalid(String)
+    var errorDescription: String? { if case let .invalid(message) = self { return message }; return nil }
+}
+
+enum Operation: Codable {
+    case insertWall(Wall)
+    static func addWall(_ start: PlanPoint, _ end: PlanPoint, levelID: UUID = Level.groundID) -> Self { .insertWall(Wall(start: start, end: end, levelID: levelID)) }
+    static func addDoor(_ wallID: UUID) -> Self { .insertOpening(wallID: wallID, openingID: UUID(), kind: nil) }
+    static func addWindow(_ wallID: UUID) -> Self { .insertOpening(wallID: wallID, openingID: UUID(), kind: .window) }
+    case addLevel(Level)
+    case renameRoom(RoomLabel)
+    case addFurniture(Furniture)
+    case updateFurniture(Furniture)
+    case deleteFurniture(UUID)
+    case updateWall(UUID, length: Double, height: Double, thickness: Double)
+    case insertOpening(wallID: UUID, openingID: UUID, kind: OpeningKind?)
+    case setWallThickness(UUID, Double)
+    case moveWall(UUID, dx: Double, dy: Double)
+    case updateDoor(wallID: UUID, openingID: UUID, offset: Double, width: Double, height: Double)
+    case deleteDoor(wallID: UUID, openingID: UUID)
+    case deleteWall(UUID)
+
+    func apply(to project: inout Project) throws {
+        switch self {
+        case let .insertWall(wall):
+            guard !project.walls.contains(where: { $0.id == wall.id }), wall.start.x.isFinite, wall.start.y.isFinite, wall.end.x.isFinite, wall.end.y.isFinite, wall.length >= 0.1 else { throw ProjectError.invalid("A wall must have a unique ID and be at least 0.1 m long.") }
+            project.walls.append(wall)
+        case let .addFurniture(item):
+            guard !(project.furniture ?? []).contains(where: { $0.id == item.id }) else { throw ProjectError.invalid("Furniture ID already exists.") }
+            project.furniture = (project.furniture ?? []) + [item]
+        case let .updateFurniture(item):
+            guard let index = project.furniture?.firstIndex(where: { $0.id == item.id }) else { throw ProjectError.invalid("Furniture no longer exists.") }
+            project.furniture?[index] = item
+        case let .deleteFurniture(id):
+            guard (project.furniture ?? []).contains(where: { $0.id == id }) else { throw ProjectError.invalid("Furniture no longer exists.") }
+            project.furniture?.removeAll { $0.id == id }
+        case let .addLevel(level):
+            guard !project.levels.contains(where: { $0.id == level.id }), !level.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  level.elevation.isFinite, abs(level.elevation) <= 1000 else { throw ProjectError.invalid("Enter a unique level with a valid name and elevation.") }
+            project.additionalLevels = (project.additionalLevels ?? []) + [level]
+        case let .renameRoom(label):
+            let name = label.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !name.isEmpty, name.count <= 100,
+                  project.detectedRooms(on: label.levelID).contains(where: { Set($0.wallIDs) == Set(label.wallIDs) }) else {
+                throw ProjectError.invalid("Select a closed room and enter a name of at most 100 characters.")
+            }
+            var labels = project.roomLabels ?? []
+            if let index = labels.firstIndex(where: { $0.levelID == label.levelID && Set($0.wallIDs) == Set(label.wallIDs) }) {
+                guard labels[index].id == label.id else { throw ProjectError.invalid("Room identity does not match the existing room.") }
+                labels[index].name = name
+            } else {
+                guard !labels.contains(where: { $0.id == label.id }) else { throw ProjectError.invalid("Room ID already exists.") }
+                labels.append(RoomLabel(id: label.id, levelID: label.levelID, wallIDs: label.wallIDs, name: name))
+            }
+            project.roomLabels = labels
+        case let .updateWall(id, length, height, thickness):
+            guard let index = project.walls.firstIndex(where: { $0.id == id }) else { throw ProjectError.invalid("Wall no longer exists.") }
+            guard length.isFinite, height.isFinite, thickness.isFinite, length >= 0.1, height >= 0.2, thickness >= 0.05, length <= 1000, height <= 100, thickness <= 10 else { throw ProjectError.invalid("Enter valid positive dimensions within the supported range.") }
+            var wall = project.walls[index]
+            guard wall.openings.allSatisfy({ $0.offset + $0.width / 2 <= length && $0.height + $0.sillHeight <= height }) else { throw ProjectError.invalid("The wall must contain its opening.") }
+            let scale = length / wall.length
+            wall.end = PlanPoint(x: wall.start.x + (wall.end.x - wall.start.x) * scale, y: wall.start.y + (wall.end.y - wall.start.y) * scale)
+            wall.height = height; wall.thickness = thickness
+            project.walls[index] = wall
+        case let .insertOpening(wallID, openingID, kind):
+            guard let index = project.walls.firstIndex(where: { $0.id == wallID }) else { throw ProjectError.invalid("Wall no longer exists.") }
+            let wall = project.walls[index]
+            let width = kind == .window ? 1.2 : 0.9
+            let height = kind == .window ? 1.2 : 2.1
+            guard wall.length >= width + 0.2, wall.height >= 2.1, wall.openings.isEmpty,
+                  !project.walls.flatMap(\.openings).contains(where: { $0.id == openingID }) else {
+                throw ProjectError.invalid("The opening must fit the wall, have a unique ID, and be the only opening on the wall for now.")
+            }
+            project.walls[index].openings.append(Opening(id: openingID, kind: kind, offset: wall.length / 2, width: width, height: height))
+        case let .setWallThickness(id, thickness):
+            guard let wall = project.walls.first(where: { $0.id == id }) else { throw ProjectError.invalid("Wall no longer exists.") }
+            try Operation.updateWall(id, length: wall.length, height: wall.height, thickness: thickness).apply(to: &project)
+        case let .moveWall(id, dx, dy):
+            guard let index = project.walls.firstIndex(where: { $0.id == id }) else { throw ProjectError.invalid("Wall no longer exists.") }
+            guard dx.isFinite, dy.isFinite else { throw ProjectError.invalid("Invalid movement.") }
+            var wall = project.walls[index]
+            wall.start.x += dx; wall.start.y += dy; wall.end.x += dx; wall.end.y += dy
+            guard wall.start.x.isFinite, wall.start.y.isFinite, wall.end.x.isFinite, wall.end.y.isFinite else { throw ProjectError.invalid("Invalid movement.") }
+            project.walls[index] = wall
+        case let .updateDoor(wallID, openingID, offset, width, height):
+            guard let index = project.walls.firstIndex(where: { $0.id == wallID }),
+                  let openingIndex = project.walls[index].openings.firstIndex(where: { $0.id == openingID }) else {
+                throw ProjectError.invalid("Opening no longer exists.")
+            }
+            let wall = project.walls[index]
+            guard offset.isFinite, width.isFinite, height.isFinite, width >= 0.3, height >= 0.3,
+                  height + wall.openings[openingIndex].sillHeight <= wall.height, offset - width / 2 >= 0, offset + width / 2 <= wall.length else {
+                throw ProjectError.invalid("The opening must fit within the wall and be at least 0.3 m wide and high.")
+            }
+            project.walls[index].openings[openingIndex].offset = offset
+            project.walls[index].openings[openingIndex].width = width
+            project.walls[index].openings[openingIndex].height = height
+        case let .deleteDoor(wallID, openingID):
+            guard let index = project.walls.firstIndex(where: { $0.id == wallID }),
+                  project.walls[index].openings.contains(where: { $0.id == openingID }) else {
+                throw ProjectError.invalid("Opening no longer exists.")
+            }
+            project.walls[index].openings.removeAll { $0.id == openingID }
+        case let .deleteWall(id):
+            guard project.walls.contains(where: { $0.id == id }) else { throw ProjectError.invalid("Wall no longer exists.") }
+            project.walls.removeAll { $0.id == id }
+            project.roomLabels?.removeAll { $0.wallIDs.contains(id) }
+        }
+    }
+}
+
+extension Project {
+    func validate() throws {
+        guard formatVersion == 3 else { throw ProjectError.invalid("Unsupported project version \(formatVersion).") }
+        var ids = Set<UUID>()
+        for level in levels {
+            guard ids.insert(level.id).inserted, !level.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, level.name.count <= 100,
+                  level.elevation.isFinite, abs(level.elevation) <= 1000 else { throw ProjectError.invalid("The file contains an invalid level.") }
+        }
+        let levelIDs = Set(levels.map(\.id))
+        for wall in walls {
+            guard levelIDs.contains(wall.levelID ?? Level.groundID), ids.insert(wall.id).inserted, wall.start.x.isFinite, wall.start.y.isFinite, wall.end.x.isFinite, wall.end.y.isFinite, wall.length >= 0.1, wall.length <= 1000, wall.height.isFinite, wall.height >= 0.2, wall.height <= 100, wall.thickness.isFinite, wall.thickness >= 0.05, wall.thickness <= 10, wall.openings.count <= 1 else { throw ProjectError.invalid("The file contains an invalid wall.") }
+            for opening in wall.openings {
+                guard ids.insert(opening.id).inserted, opening.width.isFinite, opening.height.isFinite, opening.offset.isFinite, opening.width > 0, opening.height > 0, opening.height + opening.sillHeight <= wall.height, opening.offset - opening.width / 2 >= 0, opening.offset + opening.width / 2 <= wall.length else { throw ProjectError.invalid("The file contains an invalid opening.") }
+            }
+        }
+        for item in furniture ?? [] {
+            guard ids.insert(item.id).inserted, levelIDs.contains(item.levelID), item.position.x.isFinite, item.position.y.isFinite,
+                  item.width.isFinite, item.depth.isFinite, item.rotation.isFinite,
+                  item.width >= 0.1, item.width <= 100, item.depth >= 0.1, item.depth <= 100 else {
+                throw ProjectError.invalid("The file contains invalid furniture.")
+            }
+        }
+        var roomKeys = Set<String>()
+        for room in roomLabels ?? [] {
+            let key = room.levelID.uuidString + room.wallIDs.map(\.uuidString).sorted().joined(separator: ",")
+            guard ids.insert(room.id).inserted, roomKeys.insert(key).inserted, levelIDs.contains(room.levelID),
+                  !room.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, room.name.count <= 100,
+                  room.wallIDs.count >= 3, Set(room.wallIDs).count == room.wallIDs.count,
+                  room.wallIDs.allSatisfy({ id in walls.contains { $0.id == id && ($0.levelID ?? Level.groundID) == room.levelID } }) else {
+                throw ProjectError.invalid("The file contains an invalid room label.")
+            }
+        }
+    }
+}
+
+// Snap only to existing endpoints; a screen-space tolerance is converted to metres by the caller.
+func snappedEndpoint(_ point: PlanPoint, walls: [Wall], tolerance: Double) -> PlanPoint {
+    guard tolerance.isFinite, tolerance > 0 else { return point }
+    let candidates = walls.flatMap { [$0.start, $0.end] }
+    guard let nearest = candidates.min(by: { point.distance(to: $0) < point.distance(to: $1) }),
+          point.distance(to: nearest) <= tolerance else { return point }
+    return nearest
+}
+
+/// Derived centre-line area for an isolated, simple closed chain of walls.
+/// This is a plan aid, not a finished floor-area or construction measurement.
+struct DetectedRoom: Equatable {
+    var boundary: [PlanPoint]
+    var wallIDs: [UUID]
+    var area: Double
+    var labelPosition: PlanPoint
+}
+
+extension Project {
+    func detectedRooms(on levelID: UUID = Level.groundID) -> [DetectedRoom] {
+        let walls = self.walls(on: levelID)
+        // Exact endpoint equality is intentional: drawing with endpoint snapping produces
+        // identical coordinates, while guessing across gaps can invent rooms.
+        struct Vertex: Hashable {
+            let x: Double
+            let y: Double
+            init(_ point: PlanPoint) { x = point.x; y = point.y }
+            var point: PlanPoint { PlanPoint(x: x, y: y) }
+        }
+        var adjacency: [Vertex: [(vertex: Vertex, wall: Int)]] = [:]
+        for (index, wall) in walls.enumerated() {
+            let a = Vertex(wall.start), b = Vertex(wall.end)
+            adjacency[a, default: []].append((b, index))
+            adjacency[b, default: []].append((a, index))
+        }
+        var visited = Set<Int>()
+        var rooms: [DetectedRoom] = []
+        for first in walls.indices where !visited.contains(first) {
+            let start = Vertex(walls[first].start)
+            var current = start
+            var edge = first
+            var points: [PlanPoint] = []
+            var component = Set<Int>()
+            var valid = true
+            repeat {
+                guard !component.contains(edge), let neighbours = adjacency[current], neighbours.count == 2,
+                      let next = neighbours.first(where: { $0.wall == edge })?.vertex else { valid = false; break }
+                points.append(current.point)
+                component.insert(edge)
+                current = next
+                guard let nextEdges = adjacency[current], nextEdges.count == 2,
+                      let nextEdge = nextEdges.first(where: { $0.wall != edge })?.wall else { valid = false; break }
+                edge = nextEdge
+            } while current != start && component.count <= walls.count
+            // Mark the whole connected component so branches are not reconsidered as rooms.
+            var pending = Array(component)
+            if pending.isEmpty { pending = [first] }
+            while let i = pending.popLast() {
+                guard visited.insert(i).inserted else { continue }
+                for vertex in [Vertex(walls[i].start), Vertex(walls[i].end)] {
+                    pending.append(contentsOf: (adjacency[vertex] ?? []).map(\.wall).filter { !visited.contains($0) })
+                }
+            }
+            guard valid, current == start, points.count >= 3, isSimplePolygon(points) else { continue }
+            var twiceArea = 0.0, cx = 0.0, cy = 0.0
+            for i in points.indices {
+                let a = points[i], b = points[(i + 1) % points.count]
+                let cross = a.x * b.y - b.x * a.y
+                twiceArea += cross; cx += (a.x + b.x) * cross; cy += (a.y + b.y) * cross
+            }
+            guard abs(twiceArea) > 0.000001 else { continue }
+            rooms.append(DetectedRoom(boundary: points, wallIDs: component.map { walls[$0].id }.sorted { $0.uuidString < $1.uuidString }, area: abs(twiceArea) / 2,
+                                      labelPosition: PlanPoint(x: cx / (3 * twiceArea), y: cy / (3 * twiceArea))))
+        }
+        return rooms
+    }
+}
+
+private func isSimplePolygon(_ points: [PlanPoint]) -> Bool {
+    func orientation(_ a: PlanPoint, _ b: PlanPoint, _ c: PlanPoint) -> Double {
+        (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
+    }
+    func onSegment(_ a: PlanPoint, _ b: PlanPoint, _ p: PlanPoint) -> Bool {
+        p.x >= min(a.x, b.x) - 1e-9 && p.x <= max(a.x, b.x) + 1e-9 &&
+        p.y >= min(a.y, b.y) - 1e-9 && p.y <= max(a.y, b.y) + 1e-9
+    }
+    func intersects(_ a: PlanPoint, _ b: PlanPoint, _ c: PlanPoint, _ d: PlanPoint) -> Bool {
+        let o1 = orientation(a, b, c), o2 = orientation(a, b, d)
+        let o3 = orientation(c, d, a), o4 = orientation(c, d, b)
+        if abs(o1) < 1e-9 && onSegment(a, b, c) { return true }
+        if abs(o2) < 1e-9 && onSegment(a, b, d) { return true }
+        if abs(o3) < 1e-9 && onSegment(c, d, a) { return true }
+        if abs(o4) < 1e-9 && onSegment(c, d, b) { return true }
+        return (o1 > 0) != (o2 > 0) && (o3 > 0) != (o4 > 0)
+    }
+    for i in points.indices {
+        for j in points.indices where j > i {
+            if j == i + 1 || (i == 0 && j == points.count - 1) { continue }
+            if intersects(points[i], points[(i + 1) % points.count], points[j], points[(j + 1) % points.count]) { return false }
+        }
+    }
+    return true
+}
+
+/// The persistence boundary rejects unsupported versions and invalid data before use.
+enum ProjectCodec {
+    static func decode(_ data: Data) throws -> Project {
+        var project = try JSONDecoder().decode(Project.self, from: data)
+        if project.formatVersion == 1 || project.formatVersion == 2 { project.formatVersion = 3 }
+        try project.validate()
+        return project
+    }
+    static func encode(_ project: Project) throws -> Data {
+        try project.validate()
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return try encoder.encode(project)
+    }
+}
+
+/// Validated, transactional command execution shared by app and future adapters.
+struct ProjectHistory {
+    private(set) var project: Project
+    private var undoStack: [Project] = []
+    private var redoStack: [Project] = []
+    var canUndo: Bool { !undoStack.isEmpty }
+    var canRedo: Bool { !redoStack.isEmpty }
+    init(project: Project = Project()) { self.project = project }
+    mutating func perform(_ operation: Operation) throws {
+        var next = project
+        try operation.apply(to: &next)
+        try next.validate()
+        guard next != project else { return }
+        undoStack.append(project)
+        redoStack.removeAll()
+        project = next
+    }
+    mutating func undo() {
+        guard let previous = undoStack.popLast() else { return }
+        redoStack.append(project); project = previous
+    }
+    mutating func redo() {
+        guard let next = redoStack.popLast() else { return }
+        undoStack.append(project); project = next
+    }
+}
+
+/// A compact, provider-neutral summary for targeted tools; no AI service is required.
+struct ProjectSummary: Codable, Equatable {
+    var wallCount: Int
+    var doorCount: Int
+    var windowCount: Int
+    var detectedRoomCount: Int
+    init(project: Project) {
+        wallCount = project.walls.count
+        let openings = project.walls.flatMap(\.openings)
+        doorCount = openings.filter { $0.kind != .window }.count
+        windowCount = openings.filter { $0.kind == .window }.count
+        detectedRoomCount = project.levels.reduce(0) { $0 + project.detectedRooms(on: $1.id).count }
+    }
+}

@@ -1,0 +1,169 @@
+import XCTest
+@testable import SmartBAUCore
+
+final class ProjectTests: XCTestCase {
+    func testWallDoorResizeAndRoundTrip() throws {
+        var project = Project()
+        try Operation.addWall(.init(x: 0, y: 0), .init(x: 4, y: 0)).apply(to: &project)
+        let id = try XCTUnwrap(project.walls.first?.id)
+        try Operation.addDoor(id).apply(to: &project)
+        XCTAssertThrowsError(try Operation.updateWall(id, length: 1, height: 2.7, thickness: 0.2).apply(to: &project))
+        XCTAssertEqual(project.walls[0].length, 4, accuracy: 0.0001)
+        try Operation.updateWall(id, length: 5, height: 3, thickness: 0.24).apply(to: &project)
+        let restored = try JSONDecoder().decode(Project.self, from: JSONEncoder().encode(project))
+        try restored.validate()
+        XCTAssertEqual(restored, project)
+    }
+    func testDoorEditsAreValidatedAndRemovable() throws {
+        var project = Project()
+        try Operation.addWall(.init(x: 0, y: 0), .init(x: 4, y: 0)).apply(to: &project)
+        let wallID = try XCTUnwrap(project.walls.first?.id)
+        try Operation.addDoor(wallID).apply(to: &project)
+        let doorID = try XCTUnwrap(project.walls.first?.openings.first?.id)
+        try Operation.updateDoor(wallID: wallID, openingID: doorID, offset: 1, width: 1.2, height: 2).apply(to: &project)
+        let before = project
+        XCTAssertThrowsError(try Operation.updateDoor(wallID: wallID, openingID: doorID, offset: 0.1, width: 1.2, height: 2).apply(to: &project))
+        XCTAssertEqual(project, before)
+        try project.validate()
+        try Operation.deleteDoor(wallID: wallID, openingID: doorID).apply(to: &project)
+        XCTAssertTrue(project.walls[0].openings.isEmpty)
+    }
+    func testSnappingUsesClosestEndpointWithinTolerance() throws {
+        let wall = Wall(start: .init(x: 0, y: 0), end: .init(x: 3, y: 0))
+        XCTAssertEqual(snappedEndpoint(.init(x: 2.95, y: 0.02), walls: [wall], tolerance: 0.1), wall.end)
+        let free = PlanPoint(x: 2.8, y: 0.2)
+        XCTAssertEqual(snappedEndpoint(free, walls: [wall], tolerance: 0.1), free)
+    }
+    func testClosedLoopAreaAndOpenOrBranchedPlans() throws {
+        var project = Project()
+        let corners = [PlanPoint(x: 0, y: 0), PlanPoint(x: 4, y: 0), PlanPoint(x: 4, y: 3), PlanPoint(x: 0, y: 3)]
+        for i in corners.indices { try Operation.addWall(corners[i], corners[(i + 1) % corners.count]).apply(to: &project) }
+        XCTAssertEqual(project.detectedRooms().count, 1)
+        XCTAssertEqual(try XCTUnwrap(project.detectedRooms().first).area, 12, accuracy: 0.0001)
+        var open = project
+        open.walls.removeLast()
+        XCTAssertTrue(open.detectedRooms().isEmpty)
+        try Operation.addWall(corners[0], PlanPoint(x: -1, y: 0)).apply(to: &project)
+        XCTAssertTrue(project.detectedRooms().isEmpty)
+    }
+    func testCrossedLoopIsNotARoom() throws {
+        var project = Project()
+        let points = [PlanPoint(x: 0, y: 0), PlanPoint(x: 3, y: 3), PlanPoint(x: 0, y: 3), PlanPoint(x: 3, y: 0)]
+        for i in points.indices { try Operation.addWall(points[i], points[(i + 1) % points.count]).apply(to: &project) }
+        XCTAssertTrue(project.detectedRooms().isEmpty)
+    }
+    func testWindowFitsAboveSillAndRoundTrips() throws {
+        var project = Project()
+        try Operation.addWall(.init(x: 0, y: 0), .init(x: 4, y: 0)).apply(to: &project)
+        let wallID = try XCTUnwrap(project.walls.first?.id)
+        try Operation.addWindow(wallID).apply(to: &project)
+        let opening = try XCTUnwrap(project.walls[0].openings.first)
+        XCTAssertThrowsError(try Operation.updateDoor(wallID: wallID, openingID: opening.id, offset: 2, width: 1, height: 2).apply(to: &project))
+        let decoded = try JSONDecoder().decode(Project.self, from: JSONEncoder().encode(project))
+        try decoded.validate()
+        XCTAssertEqual(decoded.walls[0].openings[0].kind, .window)
+    }
+    func testLegacyOpeningWithoutKindDecodesAsDoor() throws {
+        let json = """
+        {"id":"00000000-0000-0000-0000-000000000001","offset":1,"width":0.9,"height":2.1}
+        """
+        let opening = try JSONDecoder().decode(Opening.self, from: Data(json.utf8))
+        XCTAssertNil(opening.kind)
+        XCTAssertEqual(opening.sillHeight, 0)
+    }
+    func testSerializedCommandsReplayWithStableIdentifiers() throws {
+        let create = Operation.addWall(.init(x: 0, y: 0), .init(x: 4, y: 0))
+        let command = try JSONDecoder().decode(Operation.self, from: JSONEncoder().encode(create))
+        var first = ProjectHistory(), second = ProjectHistory()
+        try first.perform(create); try second.perform(command)
+        XCTAssertEqual(first.project, second.project)
+        let id = try XCTUnwrap(first.project.walls.first?.id)
+        let addDoor = Operation.addDoor(id)
+        let restoredDoor = try JSONDecoder().decode(Operation.self, from: JSONEncoder().encode(addDoor))
+        try first.perform(addDoor); try second.perform(restoredDoor)
+        XCTAssertEqual(first.project, second.project)
+    }
+    func testHistoryRejectsInvalidEditsAndRestoresUndoRedo() throws {
+        var history = ProjectHistory()
+        try history.perform(.addWall(.init(x: 0, y: 0), .init(x: 4, y: 0)))
+        let wallID = try XCTUnwrap(history.project.walls.first?.id)
+        try history.perform(.setWallThickness(wallID, 0.24))
+        let before = history.project
+        XCTAssertThrowsError(try history.perform(.setWallThickness(wallID, -1)))
+        XCTAssertEqual(history.project, before)
+        try history.perform(.moveWall(wallID, dx: 1, dy: 2))
+        XCTAssertEqual(history.project.walls[0].start, PlanPoint(x: 1, y: 2))
+        history.undo(); XCTAssertEqual(history.project, before)
+        history.redo(); XCTAssertEqual(history.project.walls[0].start, PlanPoint(x: 1, y: 2))
+        history.undo()
+        try history.perform(.setWallThickness(wallID, 0.3))
+        XCTAssertFalse(history.canRedo)
+        XCTAssertEqual(try ProjectCodec.decode(ProjectCodec.encode(history.project)), history.project)
+    }
+    func testLevelIsolationRoomNamingAndUndo() throws {
+        var history = ProjectHistory()
+        let upper = Level(id: UUID(), name: "Upper", elevation: 3)
+        try history.perform(.addLevel(upper))
+        let points = [PlanPoint(x: 0, y: 0), PlanPoint(x: 4, y: 0), PlanPoint(x: 4, y: 3), PlanPoint(x: 0, y: 3)]
+        for level in [Level.groundID, upper.id] {
+            for i in points.indices { try history.perform(.addWall(points[i], points[(i + 1) % points.count], levelID: level)) }
+        }
+        XCTAssertEqual(history.project.detectedRooms(on: upper.id).count, 1)
+        XCTAssertEqual(history.project.detectedRooms(on: Level.groundID).count, 1)
+        let room = try XCTUnwrap(history.project.detectedRooms(on: upper.id).first)
+        let label = RoomLabel(id: UUID(), levelID: upper.id, wallIDs: room.wallIDs, name: "Bedroom")
+        try history.perform(.renameRoom(label))
+        XCTAssertEqual(history.project.roomLabels?.first?.name, "Bedroom")
+        let reopened = try ProjectCodec.decode(ProjectCodec.encode(history.project))
+        XCTAssertEqual(reopened.roomLabels?.first?.name, "Bedroom")
+        history.undo(); XCTAssertTrue((history.project.roomLabels ?? []).isEmpty)
+        history.redo(); XCTAssertEqual(history.project.roomLabels?.first?.id, label.id)
+        try history.perform(.deleteWall(room.wallIDs[0]))
+        XCTAssertTrue((history.project.roomLabels ?? []).isEmpty)
+        history.undo(); XCTAssertEqual(history.project.roomLabels?.first?.id, label.id)
+    }
+    func testLegacyProjectMigratesToGroundFloor() throws {
+        let legacy = """
+        {"formatVersion":1,"name":"Legacy","walls":[{"id":"00000000-0000-0000-0000-000000000002","start":{"x":0,"y":0},"end":{"x":4,"y":0},"height":2.7,"thickness":0.2,"openings":[]}]}
+        """
+        let project = try ProjectCodec.decode(Data(legacy.utf8))
+        XCTAssertEqual(project.formatVersion, 3)
+        XCTAssertEqual(project.walls(on: Level.groundID).count, 1)
+        XCTAssertEqual(try ProjectCodec.decode(ProjectCodec.encode(project)), project)
+    }
+    func testRejectsWallsOnUnknownLevels() throws {
+        var history = ProjectHistory()
+        XCTAssertThrowsError(try history.perform(.addWall(.init(x: 0, y: 0), .init(x: 2, y: 0), levelID: UUID())))
+        XCTAssertTrue(history.project.walls.isEmpty)
+    }
+    func testFurnitureEditsRoundTripAndUndo() throws {
+        var history = ProjectHistory()
+        let item = Furniture.make(.sofa, at: PlanPoint(x: 2, y: 1), levelID: Level.groundID)
+        try history.perform(.addFurniture(item))
+        var moved = item
+        moved.position.x = 3; moved.rotation = .pi / 2
+        try history.perform(.updateFurniture(moved))
+        XCTAssertEqual(history.project.furniture?.first, moved)
+        var invalid = moved; invalid.width = -1
+        XCTAssertThrowsError(try history.perform(.updateFurniture(invalid)))
+        XCTAssertEqual(history.project.furniture?.first, moved)
+        let reopened = try ProjectCodec.decode(ProjectCodec.encode(history.project))
+        XCTAssertEqual(reopened.furniture?.first, moved)
+        history.undo(); XCTAssertEqual(history.project.furniture?.first, item)
+        history.redo(); XCTAssertEqual(history.project.furniture?.first, moved)
+        try history.perform(.deleteFurniture(item.id))
+        XCTAssertTrue((history.project.furniture ?? []).isEmpty)
+    }
+    func testVersionTwoMigration() throws {
+        let legacy = Data("{\"formatVersion\":2,\"name\":\"Legacy\",\"walls\":[]}".utf8)
+        let project = try ProjectCodec.decode(legacy)
+        XCTAssertEqual(project.formatVersion, 3)
+        XCTAssertNil(project.furniture)
+    }
+    func testInvalidFilesAndDegenerateWallsAreRejected() throws {
+        var project = Project()
+        XCTAssertThrowsError(try Operation.addWall(.init(x: 0, y: 0), .init(x: 0, y: 0)).apply(to: &project))
+        project.formatVersion = 4
+        XCTAssertThrowsError(try project.validate())
+    }
+}
