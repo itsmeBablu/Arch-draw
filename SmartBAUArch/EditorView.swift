@@ -47,8 +47,8 @@ struct EditorView: View {
                             ForEach(PlanTool.allCases, id: \.self) { item in
                                 Button { tool = item; draftStart = nil; draftEnd = nil } label: {
                                     Label(item.rawValue, systemImage: item.symbol).font(.caption.weight(.medium))
-                                        .padding(.horizontal, 10).padding(.vertical, 8)
-                                        .background(tool == item ? Color.accentColor.opacity(0.16) : Color.clear, in: RoundedRectangle(cornerRadius: 7))
+                                        .padding(.horizontal, 10).frame(minHeight: 44)
+                                        .background(tool == item ? Color("Selection") : Color.clear, in: RoundedRectangle(cornerRadius: 8))
                                 }.buttonStyle(.plain).accessibilityAddTraits(tool == item ? .isSelected : [])
                             }
                         }
@@ -100,6 +100,7 @@ struct EditorView: View {
                 }
             }
             .navigationTitle("SmartBAU Arch")
+            .tint(Color("AccentColor"))
             .onChange(of: store.project) { _, project in
                 if !project.levels.contains(where: { $0.id == activeLevelID }) { activeLevelID = Level.groundID }
                 if selectedRoom == nil { selectedRoomWallIDs = [] }
@@ -191,7 +192,7 @@ struct EditorView: View {
                 for wall in store.project.walls(on: activeLevelID) {
                     let a = screen(wall.start, origin); let b = screen(wall.end, origin)
                     var line = Path(); line.move(to: a); line.addLine(to: b)
-                    context.stroke(line, with: .color(wall.id == store.selectedID ? .blue : .primary), style: StrokeStyle(lineWidth: max(4, wall.thickness * scale), lineCap: .butt))
+                    context.stroke(line, with: .color(wall.id == store.selectedID ? .accentColor : .primary), style: StrokeStyle(lineWidth: max(4, wall.thickness * scale), lineCap: .butt))
                     for opening in wall.openings {
                         let dx = (b.x-a.x)/wall.length, dy = (b.y-a.y)/wall.length
                         let p = CGPoint(x: a.x + dx * (opening.offset-opening.width/2), y: a.y + dy * (opening.offset-opening.width/2))
@@ -212,15 +213,15 @@ struct EditorView: View {
                     shape.move(to: screen(points[0], origin))
                     for point in points.dropFirst() { shape.addLine(to: screen(point, origin)) }
                     shape.closeSubpath()
-                    context.fill(shape, with: .color(item.id == selectedFurnitureID ? .blue.opacity(0.35) : .brown.opacity(0.25)))
-                    context.stroke(shape, with: .color(item.id == selectedFurnitureID ? .blue : .brown), lineWidth: 2)
+                    context.fill(shape, with: .color(item.id == selectedFurnitureID ? Color("Selection") : .brown.opacity(0.25)))
+                    context.stroke(shape, with: .color(item.id == selectedFurnitureID ? .accentColor : .brown), lineWidth: 2)
                     context.draw(Text(item.kind.rawValue.capitalized).font(.caption2), at: screen(item.position, origin))
                 }
                 if let a = draftStart, let b = draftEnd {
                     var line = Path(); line.move(to: a); line.addLine(to: b)
-                    context.stroke(line, with: .color(.blue.opacity(0.7)), lineWidth: 4)
+                    context.stroke(line, with: .color(.accentColor.opacity(0.8)), lineWidth: 4)
                     let metres = hypot(b.x - a.x, b.y - a.y) / scale
-                    context.draw(Text(String(format: "%.2f m", Double(metres))).font(.caption.bold()).foregroundColor(.blue), at: CGPoint(x: (a.x+b.x)/2, y: (a.y+b.y)/2 - 18))
+                    context.draw(Text(String(format: "%.2f m", Double(metres))).font(.caption.bold()).foregroundColor(.accentColor), at: CGPoint(x: (a.x+b.x)/2, y: (a.y+b.y)/2 - 18))
                 }
             }
             .background(Color.gray.opacity(0.05)).contentShape(Rectangle())
