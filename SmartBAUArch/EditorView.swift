@@ -5,15 +5,21 @@ struct EditorView: View {
     @StateObject private var store = ProjectStore()
     @State private var tool: PlanTool = .draw
     @State private var zoom: CGFloat = 1
+    @State private var zoomAtGestureStart: CGFloat?
     @State private var pan: CGSize = .zero
     @State private var panAtStart: CGSize = .zero
     @State private var snapping = true
+    @State private var orthogonal = true
     @State private var show3D = false
     @State private var activeLevelID = Level.groundID
     @State private var furnitureKind: FurnitureKind = .sofa
     @State private var selectedFurnitureID: UUID?
+    @State private var draggedFurnitureID: UUID?
+    @State private var dragOffset: CGSize = .zero
     @State private var selectedRoomWallIDs: [UUID] = []
     @State private var addingLevel = false
+    @State private var editingLevel = false
+    @State private var deletingLevel = false
     @State private var levelName = ""
     @State private var levelElevation = "3.0"
     @State private var importing = false
@@ -24,22 +30,42 @@ struct EditorView: View {
     @State private var draftStart: CGPoint?
     @State private var draftEnd: CGPoint?
     private var scale: CGFloat { 60 * zoom }
-    private enum PlanTool: String, CaseIterable { case draw = "Draw", select = "Select", pan = "Pan", furnish = "Furnish" }
+    private enum PlanTool: String, CaseIterable {
+        case select = "Select", draw = "Wall", pan = "Pan", furnish = "Furnish"
+        var symbol: String {
+            switch self { case .select: return "cursorarrow"; case .draw: return "pencil.line"; case .pan: return "hand.draw"; case .furnish: return "sofa" }
+        }
+    }
     private enum PendingAction { case new, open }
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
                 HStack {
-                    Picker("Tool", selection: $tool) { ForEach(PlanTool.allCases, id: \.self) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented).frame(maxWidth: 330)
-                    Spacer()
-                    Picker("View", selection: $show3D) { Text("2D").tag(false); Text("3D").tag(true) }.pickerStyle(.segmented).frame(width: 120)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 4) {
+                            ForEach(PlanTool.allCases, id: \.self) { item in
+                                Button { tool = item; draftStart = nil; draftEnd = nil } label: {
+                                    Label(item.rawValue, systemImage: item.symbol).font(.caption.weight(.medium))
+                                        .padding(.horizontal, 10).padding(.vertical, 8)
+                                        .background(tool == item ? Color.accentColor.opacity(0.16) : Color.clear, in: RoundedRectangle(cornerRadius: 7))
+                                }.buttonStyle(.plain).accessibilityAddTraits(tool == item ? .isSelected : [])
+                            }
+                        }
+                    }
+                    Picker("View", selection: $show3D) { Text("2D").tag(false); Text("3D").tag(true) }.pickerStyle(.segmented).frame(width: 100)
                 }.padding(10)
                 HStack {
                     Picker("Level", selection: $activeLevelID) {
                         ForEach(store.project.levels) { level in Text(level.name).tag(level.id) }
                     }.onChange(of: activeLevelID) { _, _ in store.selectedID = nil; selectedRoomWallIDs = []; selectedFurnitureID = nil }
-                    Button { levelName = "Level \(store.project.levels.count + 1)"; addingLevel = true } label: { Label("Add level", systemImage: "plus") }
+                    Menu {
+                        Button("Add level") { levelName = "Level \(store.project.levels.count + 1)"; levelElevation = "3.0"; addingLevel = true }
+                        if let level = store.project.levels.first(where: { $0.id == activeLevelID }), level.id != Level.groundID {
+                            Button("Edit level") { levelName = level.name; levelElevation = String(level.elevation); editingLevel = true }
+                            Button("Delete level", role: .destructive) { deletingLevel = true }
+                        }
+                    } label: { Label("Level actions", systemImage: "ellipsis.circle") }
                     Spacer()
                 }.padding(.horizontal, 12)
                 if !show3D && tool == .furnish {
@@ -50,6 +76,7 @@ struct EditorView: View {
                 if !show3D {
                     HStack {
                         Toggle("Snap", isOn: $snapping).toggleStyle(.button)
+                        Toggle("Ortho", isOn: $orthogonal).toggleStyle(.button)
                         Spacer()
                         Button { zoom = max(0.35, zoom / 1.25) } label: { Label("Zoom out", systemImage: "minus.magnifyingglass") }.labelStyle(.iconOnly)
                         Button("Reset view") { zoom = 1; pan = .zero; panAtStart = .zero }.font(.caption)
@@ -68,7 +95,7 @@ struct EditorView: View {
                 } else if let room = selectedRoom {
                     RoomInspector(room: room, levelID: activeLevelID, store: store).id(room.wallIDs.map(\.uuidString).joined())
                 } else {
-                    Text(show3D ? "Drag to orbit • Pinch or scroll to zoom" : (tool == .draw ? "Drag to draw a wall • Endpoints snap when nearby" : tool == .select ? "Tap a wall, room or object to select it" : tool == .furnish ? "Tap to place furniture" : "Drag to move the plan"))
+                    Text(show3D ? "Drag to orbit • Pinch or scroll to zoom" : (tool == .draw ? "Draw a wall with touch or Apple Pencil • Endpoints snap nearby" : tool == .select ? "Tap to select • Drag furniture to move it" : tool == .furnish ? "Tap to place furniture" : "Drag to move • Pinch to zoom"))
                         .font(.caption).foregroundStyle(.secondary).padding(10)
                 }
             }
@@ -78,6 +105,19 @@ struct EditorView: View {
                 if selectedRoom == nil { selectedRoomWallIDs = [] }
                 if selectedFurniture == nil { selectedFurnitureID = nil }
             }
+            .confirmationDialog("Delete this empty level?", isPresented: $deletingLevel, titleVisibility: .visible) {
+                Button("Delete level", role: .destructive) { store.perform(.deleteLevel(activeLevelID)) }
+                Button("Cancel", role: .cancel) { }
+            }
+            .alert("Edit level", isPresented: $editingLevel) {
+                TextField("Name", text: $levelName)
+                TextField("Elevation in metres", text: $levelElevation)
+                Button("Save") {
+                    guard let elevation = Double(levelElevation) else { store.message = "Enter a numeric elevation in metres."; return }
+                    store.perform(.updateLevel(Level(id: activeLevelID, name: levelName, elevation: elevation)))
+                }
+                Button("Cancel", role: .cancel) { }
+            } message: { Text("Enter the level elevation relative to the ground floor.") }
             .alert("Add level", isPresented: $addingLevel) {
                 TextField("Name", text: $levelName)
                 TextField("Elevation in metres", text: $levelElevation)
@@ -161,7 +201,12 @@ struct EditorView: View {
                     }
                     context.draw(Text(String(format: "%.2f m", wall.length)).font(.caption), at: CGPoint(x: (a.x+b.x)/2, y: (a.y+b.y)/2 - 16))
                 }
-                for item in (store.project.furniture ?? []).filter({ $0.levelID == activeLevelID }) {
+                for original in (store.project.furniture ?? []).filter({ $0.levelID == activeLevelID }) {
+                    var item = original
+                    if item.id == draggedFurnitureID {
+                        item.position.x += Double(dragOffset.width / scale)
+                        item.position.y += Double(dragOffset.height / scale)
+                    }
                     let points = furnitureCorners(item)
                     var shape = Path()
                     shape.move(to: screen(points[0], origin))
@@ -171,34 +216,60 @@ struct EditorView: View {
                     context.stroke(shape, with: .color(item.id == selectedFurnitureID ? .blue : .brown), lineWidth: 2)
                     context.draw(Text(item.kind.rawValue.capitalized).font(.caption2), at: screen(item.position, origin))
                 }
-                if let a = draftStart, let b = draftEnd { var line = Path(); line.move(to: a); line.addLine(to: b); context.stroke(line, with: .color(.blue.opacity(0.6)), lineWidth: 4) }
+                if let a = draftStart, let b = draftEnd {
+                    var line = Path(); line.move(to: a); line.addLine(to: b)
+                    context.stroke(line, with: .color(.blue.opacity(0.7)), lineWidth: 4)
+                    let metres = hypot(b.x - a.x, b.y - a.y) / scale
+                    context.draw(Text(String(format: "%.2f m", Double(metres))).font(.caption.bold()).foregroundColor(.blue), at: CGPoint(x: (a.x+b.x)/2, y: (a.y+b.y)/2 - 18))
+                }
             }
             .background(Color.gray.opacity(0.05)).contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: (tool == .select || tool == .furnish) ? 0 : 3).onChanged { value in
                 switch tool {
                 case .draw:
                     draftStart = screen(snap(point(value.startLocation, origin)), origin)
-                    draftEnd = screen(snap(point(value.location, origin)), origin)
+                    draftEnd = screen(snapEnd(point(value.location, origin), start: snap(point(value.startLocation, origin))), origin)
                 case .pan:
                     pan = CGSize(width: panAtStart.width + value.translation.width, height: panAtStart.height + value.translation.height)
-                case .select, .furnish: break
+                case .select:
+                    if draggedFurnitureID == nil {
+                        let p = point(value.startLocation, origin)
+                        draggedFurnitureID = (store.project.furniture ?? []).reversed().first(where: { $0.levelID == activeLevelID && contains(p, polygon: furnitureCorners($0)) })?.id
+                    }
+                    if draggedFurnitureID != nil { dragOffset = value.translation }
+                case .furnish: break
                 }
             }.onEnded { value in
                 switch tool {
                 case .draw:
-                    store.perform(.addWall(snap(point(value.startLocation, origin)), snap(point(value.location, origin)), levelID: activeLevelID))
+                    let start = snap(point(value.startLocation, origin))
+                    store.perform(.addWall(start, snapEnd(point(value.location, origin), start: start), levelID: activeLevelID))
                     draftStart = nil; draftEnd = nil
                 case .select:
-                    let p = point(value.location, origin)
-                    selectedFurnitureID = (store.project.furniture ?? []).reversed().first(where: { $0.levelID == activeLevelID && contains(p, polygon: furnitureCorners($0)) })?.id
-                    store.selectedID = selectedFurnitureID == nil ? store.project.walls(on: activeLevelID).reversed().first(where: { distance(p, to: $0) < Double(15 / scale) })?.id : nil
-                    selectedRoomWallIDs = store.selectedID == nil && selectedFurnitureID == nil ? (store.project.detectedRooms(on: activeLevelID).first(where: { contains(p, polygon: $0.boundary) })?.wallIDs ?? []) : []
+                    let p = point(value.startLocation, origin)
+                    if let draggedID = draggedFurnitureID, var item = (store.project.furniture ?? []).first(where: { $0.id == draggedID }) {
+                        selectedFurnitureID = draggedID; store.selectedID = nil; selectedRoomWallIDs = []
+                        if hypot(value.translation.width, value.translation.height) >= 3 {
+                            item.position.x += Double(value.translation.width / scale); item.position.y += Double(value.translation.height / scale)
+                            store.perform(.updateFurniture(item))
+                        }
+                    } else {
+                        selectedFurnitureID = nil
+                        store.selectedID = store.project.walls(on: activeLevelID).reversed().first(where: { distance(p, to: $0) < Double(15 / scale) })?.id
+                        selectedRoomWallIDs = store.selectedID == nil ? (store.project.detectedRooms(on: activeLevelID).first(where: { contains(p, polygon: $0.boundary) })?.wallIDs ?? []) : []
+                    }
+                    draggedFurnitureID = nil; dragOffset = .zero
                 case .furnish:
                     let item = Furniture.make(furnitureKind, at: point(value.location, origin), levelID: activeLevelID)
                     store.perform(.addFurniture(item)); selectedFurnitureID = item.id; store.selectedID = nil; selectedRoomWallIDs = []; tool = .select
                 case .pan: panAtStart = pan
                 }
             })
+            .simultaneousGesture(MagnificationGesture().onChanged { value in
+                guard tool == .pan else { return }
+                if zoomAtGestureStart == nil { zoomAtGestureStart = zoom }
+                zoom = min(3, max(0.35, (zoomAtGestureStart ?? zoom) * value))
+            }.onEnded { _ in zoomAtGestureStart = nil })
         }
     }
     private var selectedFurniture: Furniture? { (store.project.furniture ?? []).first { $0.id == selectedFurnitureID && $0.levelID == activeLevelID } }
@@ -221,6 +292,11 @@ struct EditorView: View {
         return inside
     }
     private func snap(_ p: PlanPoint) -> PlanPoint { snapping ? snappedEndpoint(p, walls: store.project.walls(on: activeLevelID), tolerance: Double(12 / scale)) : p }
+    private func snapEnd(_ point: PlanPoint, start: PlanPoint) -> PlanPoint {
+        let endpoint = snap(point)
+        if endpoint != point { return endpoint }
+        return orthogonal ? orthogonalSnap(point, from: start, tolerance: Double(12 / scale)) : point
+    }
     private func screen(_ p: PlanPoint, _ origin: CGPoint) -> CGPoint { CGPoint(x: origin.x + p.x * scale, y: origin.y + p.y * scale) }
     private func point(_ p: CGPoint, _ origin: CGPoint) -> PlanPoint { PlanPoint(x: (p.x-origin.x)/scale, y: (p.y-origin.y)/scale) }
     private func distance(_ p: PlanPoint, to wall: Wall) -> Double {
@@ -285,6 +361,7 @@ struct WallInspector: View {
     @State private var length = ""
     @State private var height = ""
     @State private var thickness = ""
+    @State private var selectedOpeningID: UUID?
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Wall properties · metres").font(.headline)
@@ -296,14 +373,26 @@ struct WallInspector: View {
                 }
             }
             HStack {
-                Button("Add door") { store.perform(.addDoor(wall.id)) }.disabled(!wall.openings.isEmpty)
-                Button("Add window") { store.perform(.addWindow(wall.id)) }.disabled(!wall.openings.isEmpty)
+                Button("Add door") { store.perform(.addDoor(wall.id)) }
+                Button("Add window") { store.perform(.addWindow(wall.id)) }
                 Button("Delete wall", role: .destructive) { store.perform(.deleteWall(wall.id)) }
             }
-            if let opening = wall.openings.first {
-                DoorInspector(wallID: wall.id, opening: opening, store: store).id(opening.id)
+            if !wall.openings.isEmpty {
+                Picker("Opening", selection: $selectedOpeningID) {
+                    ForEach(Array(wall.openings.enumerated()), id: \.element.id) { index, opening in
+                        Text("\(opening.kind == .window ? "Window" : "Door") \(index + 1)").tag(Optional(opening.id))
+                    }
+                }
+                if let opening = wall.openings.first(where: { $0.id == selectedOpeningID }) {
+                    DoorInspector(wallID: wall.id, opening: opening, store: store).id(opening.id)
+                }
             }
-        }.padding(12).background(.bar).onAppear(perform: refresh).onChange(of: wall) { _, _ in refresh() }
+        }.padding(12).background(.bar).onAppear { refresh(); selectedOpeningID = wall.openings.first?.id }
+            .onChange(of: wall) { old, new in
+                refresh()
+                if new.openings.count > old.openings.count { selectedOpeningID = new.openings.last?.id }
+                else if !new.openings.contains(where: { $0.id == selectedOpeningID }) { selectedOpeningID = new.openings.first?.id }
+            }
     }
     private func field(_ title: String, text: Binding<String>) -> some View { VStack(alignment: .leading) { Text(title).font(.caption); TextField(title, text: text).textFieldStyle(.roundedBorder) }.frame(maxWidth: 130) }
     private func refresh() { length = String(format: "%.2f", wall.length); height = String(format: "%.2f", wall.height); thickness = String(format: "%.2f", wall.thickness) }
@@ -359,11 +448,15 @@ private func makeScene(project: Project) -> SCNScene {
             node.position = SCNVector3(Float(wall.start.x + dx*middle), Float(elevation + (bottom+top)/2), Float(wall.start.y + dz*middle))
             node.eulerAngles.y = Float(-atan2(dz, dx)); scene.rootNode.addChildNode(node)
         }
-        if let door = wall.openings.first {
-            let a = door.offset-door.width/2, b = door.offset+door.width/2
-            segment(0, a, 0, wall.height); segment(b, wall.length, 0, wall.height)
-            segment(a, b, 0, door.sillHeight); segment(a, b, door.sillHeight + door.height, wall.height)
-        } else { segment(0, wall.length, 0, wall.height) }
+        var cursor = 0.0
+        for opening in wall.openings.sorted(by: { $0.offset < $1.offset }) {
+            let a = opening.offset - opening.width / 2, b = opening.offset + opening.width / 2
+            segment(cursor, a, 0, wall.height)
+            segment(a, b, 0, opening.sillHeight)
+            segment(a, b, opening.sillHeight + opening.height, wall.height)
+            cursor = b
+        }
+        segment(cursor, wall.length, 0, wall.height)
     }
     for item in project.furniture ?? [] {
         let elevation = project.levels.first(where: { $0.id == item.levelID })?.elevation ?? 0

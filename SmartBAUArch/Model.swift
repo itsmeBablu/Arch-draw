@@ -53,7 +53,7 @@ struct Furniture: Codable, Identifiable, Equatable {
     }
 }
 struct Project: Codable, Equatable {
-    var formatVersion = 3
+    var formatVersion = 4
     var name = "Untitled Project"
     var walls: [Wall] = []
     // Missing values decode older files. The ground level has a fixed, reserved ID.
@@ -75,6 +75,8 @@ enum Operation: Codable {
     static func addDoor(_ wallID: UUID) -> Self { .insertOpening(wallID: wallID, openingID: UUID(), kind: nil) }
     static func addWindow(_ wallID: UUID) -> Self { .insertOpening(wallID: wallID, openingID: UUID(), kind: .window) }
     case addLevel(Level)
+    case updateLevel(Level)
+    case deleteLevel(UUID)
     case renameRoom(RoomLabel)
     case addFurniture(Furniture)
     case updateFurniture(Furniture)
@@ -105,6 +107,16 @@ enum Operation: Codable {
             guard !project.levels.contains(where: { $0.id == level.id }), !level.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                   level.elevation.isFinite, abs(level.elevation) <= 1000 else { throw ProjectError.invalid("Enter a unique level with a valid name and elevation.") }
             project.additionalLevels = (project.additionalLevels ?? []) + [level]
+        case let .updateLevel(level):
+            guard level.id != Level.groundID, let index = project.additionalLevels?.firstIndex(where: { $0.id == level.id }),
+                  !level.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, level.name.count <= 100,
+                  level.elevation.isFinite, abs(level.elevation) <= 1000 else { throw ProjectError.invalid("Enter a valid name and elevation for an existing level.") }
+            project.additionalLevels?[index] = level
+        case let .deleteLevel(id):
+            guard id != Level.groundID, (project.additionalLevels ?? []).contains(where: { $0.id == id }) else { throw ProjectError.invalid("This level cannot be deleted.") }
+            guard project.walls(on: id).isEmpty, !(project.furniture ?? []).contains(where: { $0.levelID == id }) else { throw ProjectError.invalid("Remove the walls and furniture from this level before deleting it.") }
+            project.additionalLevels?.removeAll { $0.id == id }
+            project.roomLabels?.removeAll { $0.levelID == id }
         case let .renameRoom(label):
             let name = label.name.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !name.isEmpty, name.count <= 100,
@@ -134,11 +146,11 @@ enum Operation: Codable {
             let wall = project.walls[index]
             let width = kind == .window ? 1.2 : 0.9
             let height = kind == .window ? 1.2 : 2.1
-            guard wall.length >= width + 0.2, wall.height >= 2.1, wall.openings.isEmpty,
-                  !project.walls.flatMap(\.openings).contains(where: { $0.id == openingID }) else {
-                throw ProjectError.invalid("The opening must fit the wall, have a unique ID, and be the only opening on the wall for now.")
+            guard wall.height >= 2.1, !project.walls.flatMap(\.openings).contains(where: { $0.id == openingID }),
+                  let offset = availableOpeningOffset(width: width, in: wall) else {
+                throw ProjectError.invalid("There is not enough clear space on this wall for the opening.")
             }
-            project.walls[index].openings.append(Opening(id: openingID, kind: kind, offset: wall.length / 2, width: width, height: height))
+            project.walls[index].openings.append(Opening(id: openingID, kind: kind, offset: offset, width: width, height: height))
         case let .setWallThickness(id, thickness):
             guard let wall = project.walls.first(where: { $0.id == id }) else { throw ProjectError.invalid("Wall no longer exists.") }
             try Operation.updateWall(id, length: wall.length, height: wall.height, thickness: thickness).apply(to: &project)
@@ -159,6 +171,9 @@ enum Operation: Codable {
                   height + wall.openings[openingIndex].sillHeight <= wall.height, offset - width / 2 >= 0, offset + width / 2 <= wall.length else {
                 throw ProjectError.invalid("The opening must fit within the wall and be at least 0.3 m wide and high.")
             }
+            guard wall.openings.filter({ $0.id != openingID }).allSatisfy({
+                offset + width / 2 <= $0.offset - $0.width / 2 + 1e-9 || offset - width / 2 >= $0.offset + $0.width / 2 - 1e-9
+            }) else { throw ProjectError.invalid("Openings cannot overlap.") }
             project.walls[index].openings[openingIndex].offset = offset
             project.walls[index].openings[openingIndex].width = width
             project.walls[index].openings[openingIndex].height = height
@@ -178,7 +193,7 @@ enum Operation: Codable {
 
 extension Project {
     func validate() throws {
-        guard formatVersion == 3 else { throw ProjectError.invalid("Unsupported project version \(formatVersion).") }
+        guard formatVersion == 4 else { throw ProjectError.invalid("Unsupported project version \(formatVersion).") }
         var ids = Set<UUID>()
         for level in levels {
             guard ids.insert(level.id).inserted, !level.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, level.name.count <= 100,
@@ -186,9 +201,13 @@ extension Project {
         }
         let levelIDs = Set(levels.map(\.id))
         for wall in walls {
-            guard levelIDs.contains(wall.levelID ?? Level.groundID), ids.insert(wall.id).inserted, wall.start.x.isFinite, wall.start.y.isFinite, wall.end.x.isFinite, wall.end.y.isFinite, wall.length >= 0.1, wall.length <= 1000, wall.height.isFinite, wall.height >= 0.2, wall.height <= 100, wall.thickness.isFinite, wall.thickness >= 0.05, wall.thickness <= 10, wall.openings.count <= 1 else { throw ProjectError.invalid("The file contains an invalid wall.") }
-            for opening in wall.openings {
+            guard levelIDs.contains(wall.levelID ?? Level.groundID), ids.insert(wall.id).inserted, wall.start.x.isFinite, wall.start.y.isFinite, wall.end.x.isFinite, wall.end.y.isFinite, wall.length >= 0.1, wall.length <= 1000, wall.height.isFinite, wall.height >= 0.2, wall.height <= 100, wall.thickness.isFinite, wall.thickness >= 0.05, wall.thickness <= 10 else { throw ProjectError.invalid("The file contains an invalid wall.") }
+            let sortedOpenings = wall.openings.sorted { $0.offset < $1.offset }
+            var previousEnd = 0.0
+            for opening in sortedOpenings {
+                guard opening.offset - opening.width / 2 >= previousEnd - 1e-9 else { throw ProjectError.invalid("The file contains overlapping openings.") }
                 guard ids.insert(opening.id).inserted, opening.width.isFinite, opening.height.isFinite, opening.offset.isFinite, opening.width > 0, opening.height > 0, opening.height + opening.sillHeight <= wall.height, opening.offset - opening.width / 2 >= 0, opening.offset + opening.width / 2 <= wall.length else { throw ProjectError.invalid("The file contains an invalid opening.") }
+                previousEnd = opening.offset + opening.width / 2
             }
         }
         for item in furniture ?? [] {
@@ -211,6 +230,21 @@ extension Project {
     }
 }
 
+/// Place the first opening centrally; later openings use the first available gap.
+func availableOpeningOffset(width: Double, in wall: Wall) -> Double? {
+    guard width.isFinite, width > 0 else { return nil }
+    let margin = 0.1
+    let sorted = wall.openings.sorted { $0.offset < $1.offset }
+    if sorted.isEmpty { return wall.length >= width + margin * 2 ? wall.length / 2 : nil }
+    var start = margin
+    for opening in sorted {
+        let end = opening.offset - opening.width / 2
+        if end - start >= width + margin - 1e-9 { return start + width / 2 }
+        start = max(start, opening.offset + opening.width / 2 + margin)
+    }
+    return wall.length - margin - start >= width - 1e-9 ? start + width / 2 : nil
+}
+
 // Snap only to existing endpoints; a screen-space tolerance is converted to metres by the caller.
 func snappedEndpoint(_ point: PlanPoint, walls: [Wall], tolerance: Double) -> PlanPoint {
     guard tolerance.isFinite, tolerance > 0 else { return point }
@@ -218,6 +252,15 @@ func snappedEndpoint(_ point: PlanPoint, walls: [Wall], tolerance: Double) -> Pl
     guard let nearest = candidates.min(by: { point.distance(to: $0) < point.distance(to: $1) }),
           point.distance(to: nearest) <= tolerance else { return point }
     return nearest
+}
+
+/// Align a point horizontally or vertically when close to either axis.
+func orthogonalSnap(_ point: PlanPoint, from start: PlanPoint, tolerance: Double) -> PlanPoint {
+    guard tolerance.isFinite, tolerance > 0 else { return point }
+    let dx = abs(point.x - start.x), dy = abs(point.y - start.y)
+    if dy <= tolerance && dy <= dx { return PlanPoint(x: point.x, y: start.y) }
+    if dx <= tolerance { return PlanPoint(x: start.x, y: point.y) }
+    return point
 }
 
 /// Derived centre-line area for an isolated, simple closed chain of walls.
@@ -319,7 +362,7 @@ private func isSimplePolygon(_ points: [PlanPoint]) -> Bool {
 enum ProjectCodec {
     static func decode(_ data: Data) throws -> Project {
         var project = try JSONDecoder().decode(Project.self, from: data)
-        if project.formatVersion == 1 || project.formatVersion == 2 { project.formatVersion = 3 }
+        if (1...3).contains(project.formatVersion) { project.formatVersion = 4 }
         try project.validate()
         return project
     }

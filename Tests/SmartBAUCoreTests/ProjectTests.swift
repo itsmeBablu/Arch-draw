@@ -127,7 +127,7 @@ final class ProjectTests: XCTestCase {
         {"formatVersion":1,"name":"Legacy","walls":[{"id":"00000000-0000-0000-0000-000000000002","start":{"x":0,"y":0},"end":{"x":4,"y":0},"height":2.7,"thickness":0.2,"openings":[]}]}
         """
         let project = try ProjectCodec.decode(Data(legacy.utf8))
-        XCTAssertEqual(project.formatVersion, 3)
+        XCTAssertEqual(project.formatVersion, 4)
         XCTAssertEqual(project.walls(on: Level.groundID).count, 1)
         XCTAssertEqual(try ProjectCodec.decode(ProjectCodec.encode(project)), project)
     }
@@ -157,13 +157,74 @@ final class ProjectTests: XCTestCase {
     func testVersionTwoMigration() throws {
         let legacy = Data("{\"formatVersion\":2,\"name\":\"Legacy\",\"walls\":[]}".utf8)
         let project = try ProjectCodec.decode(legacy)
-        XCTAssertEqual(project.formatVersion, 3)
+        XCTAssertEqual(project.formatVersion, 4)
         XCTAssertNil(project.furniture)
+    }
+    func testMultipleOpeningsPlacementValidationAndHistory() throws {
+        var history = ProjectHistory()
+        try history.perform(.addWall(.init(x: 0, y: 0), .init(x: 6, y: 0)))
+        let wallID = try XCTUnwrap(history.project.walls.first?.id)
+        try history.perform(.addDoor(wallID))
+        try history.perform(.addWindow(wallID))
+        try history.perform(.addWindow(wallID))
+        let wall = try XCTUnwrap(history.project.walls.first)
+        XCTAssertEqual(wall.openings.count, 3)
+        let opening = wall.openings[1]
+        let before = history.project
+        XCTAssertThrowsError(try history.perform(.updateDoor(wallID: wallID, openingID: opening.id, offset: wall.openings[0].offset, width: 1.2, height: 1.2)))
+        XCTAssertEqual(history.project, before)
+        XCTAssertEqual(try ProjectCodec.decode(ProjectCodec.encode(before)), before)
+        history.undo(); XCTAssertEqual(history.project.walls[0].openings.count, 2)
+        history.redo(); XCTAssertEqual(history.project.walls[0].openings.count, 3)
+    }
+    func testOpeningsCannotOverlapOrExceedAvailableSpace() throws {
+        var history = ProjectHistory()
+        try history.perform(.addWall(.init(x: 0, y: 0), .init(x: 1.1, y: 0)))
+        let id = try XCTUnwrap(history.project.walls.first?.id)
+        try history.perform(.addDoor(id))
+        XCTAssertThrowsError(try history.perform(.addWindow(id)))
+        var corrupted = history.project
+        var overlapping = corrupted.walls[0].openings[0]
+        overlapping.id = UUID()
+        corrupted.walls[0].openings.append(overlapping)
+        XCTAssertThrowsError(try corrupted.validate())
+    }
+    func testVersionThreeMigration() throws {
+        let legacy = Data("{\"formatVersion\":3,\"name\":\"Legacy\",\"walls\":[]}".utf8)
+        let project = try ProjectCodec.decode(legacy)
+        XCTAssertEqual(project.formatVersion, 4)
+    }
+    func testLevelEditAndDeletionProtectsContents() throws {
+        var history = ProjectHistory()
+        let level = Level(id: UUID(), name: "Upper", elevation: 3)
+        try history.perform(.addLevel(level))
+        let updated = Level(id: level.id, name: "First floor", elevation: 3.2)
+        try history.perform(.updateLevel(updated))
+        XCTAssertEqual(history.project.levels.last, updated)
+        try history.perform(.addWall(.init(x: 0, y: 0), .init(x: 3, y: 0), levelID: level.id))
+        XCTAssertThrowsError(try history.perform(.deleteLevel(level.id)))
+        let wallID = try XCTUnwrap(history.project.walls(on: level.id).first?.id)
+        try history.perform(.deleteWall(wallID))
+        let item = Furniture.make(.chair, at: .init(x: 0, y: 0), levelID: level.id)
+        try history.perform(.addFurniture(item))
+        XCTAssertThrowsError(try history.perform(.deleteLevel(level.id)))
+        try history.perform(.deleteFurniture(item.id))
+        try history.perform(.deleteLevel(level.id))
+        XCTAssertFalse(history.project.levels.contains { $0.id == level.id })
+        history.undo(); XCTAssertTrue(history.project.levels.contains { $0.id == level.id })
+        XCTAssertThrowsError(try history.perform(.deleteLevel(Level.groundID)))
+    }
+    func testOrthogonalSnapDoesNotAlterFreeAngles() {
+        let start = PlanPoint(x: 0, y: 0)
+        XCTAssertEqual(orthogonalSnap(.init(x: 4, y: 0.05), from: start, tolerance: 0.1), .init(x: 4, y: 0))
+        XCTAssertEqual(orthogonalSnap(.init(x: 0.04, y: 3), from: start, tolerance: 0.1), .init(x: 0, y: 3))
+        let angled = PlanPoint(x: 2, y: 3)
+        XCTAssertEqual(orthogonalSnap(angled, from: start, tolerance: 0.1), angled)
     }
     func testInvalidFilesAndDegenerateWallsAreRejected() throws {
         var project = Project()
         XCTAssertThrowsError(try Operation.addWall(.init(x: 0, y: 0), .init(x: 0, y: 0)).apply(to: &project))
-        project.formatVersion = 4
+        project.formatVersion = 5
         XCTAssertThrowsError(try project.validate())
     }
 }
