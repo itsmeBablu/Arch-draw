@@ -58,7 +58,7 @@ final class ProjectTests: XCTestCase {
         let wallID = try XCTUnwrap(project.walls.first?.id)
         try Operation.addWindow(wallID).apply(to: &project)
         let opening = try XCTUnwrap(project.walls[0].openings.first)
-        XCTAssertThrowsError(try Operation.updateDoor(wallID: wallID, openingID: opening.id, offset: 2, width: 1, height: 2).apply(to: &project))
+        XCTAssertThrowsError(try Operation.updateDoor(wallID: wallID, openingID: opening.id, offset: 2, width: 1, height: 2.2).apply(to: &project))
         let decoded = try JSONDecoder().decode(Project.self, from: JSONEncoder().encode(project))
         try decoded.validate()
         XCTAssertEqual(decoded.walls[0].openings[0].kind, .window)
@@ -220,6 +220,26 @@ final class ProjectTests: XCTestCase {
         XCTAssertEqual(orthogonalSnap(.init(x: 0.04, y: 3), from: start, tolerance: 0.1), .init(x: 0, y: 3))
         let angled = PlanPoint(x: 2, y: 3)
         XCTAssertEqual(orthogonalSnap(angled, from: start, tolerance: 0.1), angled)
+    }
+    func testWebDrawingDefaultsAreAppliedToNewElements() throws {
+        var history = ProjectHistory()
+        try history.perform(.addWall(.init(x: 0, y: 0), .init(x: 4, y: 0)))
+        let wall = try XCTUnwrap(history.project.walls.first)
+        XCTAssertEqual(wall.height, 3.0)
+        XCTAssertEqual(wall.thickness, 0.2)
+        try history.perform(.addWindow(wall.id))
+        let window = try XCTUnwrap(history.project.walls.first?.openings.first)
+        XCTAssertEqual(window.width, 1.2)
+        XCTAssertEqual(window.height, 1.4)
+        XCTAssertEqual(window.sillHeight, 0.9)
+    }
+    func testWindowMustFitAboveSill() throws {
+        var history = ProjectHistory()
+        try history.perform(.addWall(.init(x: 0, y: 0), .init(x: 4, y: 0)))
+        let id = try XCTUnwrap(history.project.walls.first?.id)
+        try history.perform(.updateWall(id, length: 4, height: 2.2, thickness: 0.2))
+        XCTAssertThrowsError(try history.perform(.addWindow(id)))
+        XCTAssertTrue(history.project.walls[0].openings.isEmpty)
     }
     func testInvalidFilesAndDegenerateWallsAreRejected() throws {
         var project = Project()

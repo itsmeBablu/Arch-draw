@@ -20,7 +20,7 @@ struct Wall: Codable, Identifiable, Equatable {
     var start: PlanPoint
     var end: PlanPoint
     var levelID: UUID? = nil
-    var height: Double = 2.7
+    var height: Double = 3.0
     var thickness: Double = 0.2
     var openings: [Opening] = []
     var length: Double { start.distance(to: end) }
@@ -145,8 +145,9 @@ enum Operation: Codable {
             guard let index = project.walls.firstIndex(where: { $0.id == wallID }) else { throw ProjectError.invalid("Wall no longer exists.") }
             let wall = project.walls[index]
             let width = kind == .window ? 1.2 : 0.9
-            let height = kind == .window ? 1.2 : 2.1
-            guard wall.height >= 2.1, !project.walls.flatMap(\.openings).contains(where: { $0.id == openingID }),
+            let height = kind == .window ? 1.4 : 2.1
+            let sill = kind == .window ? 0.9 : 0.0
+            guard wall.height >= height + sill, !project.walls.flatMap(\.openings).contains(where: { $0.id == openingID }),
                   let offset = availableOpeningOffset(width: width, in: wall) else {
                 throw ProjectError.invalid("There is not enough clear space on this wall for the opening.")
             }

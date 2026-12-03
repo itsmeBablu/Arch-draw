@@ -1,6 +1,6 @@
 # SmartBAU Arch — first milestone
 
-A native SwiftUI architectural editor prototype for iPhone, iPad and Mac. This is an initial implementation, not a verified release: the core package builds and tests on Linux, but Apple SDKs are unavailable here. The target repository was empty. The referenced `itsmeBablu/try-bau` repository returned HTTP 403, so no assumptions or code from it were used. Access to that repository (or an exported copy) is needed to assess integration and reuse.
+A native SwiftUI architectural editor prototype for iPhone, iPad and Mac. This is an initial implementation, not a verified release: the core package builds and tests on Linux, but Apple SDKs are unavailable here. The target repository was empty. The `itsmeBablu/try-bau` web repository was inspected at revision `ba1e297`; this native prototype is independent and is not yet compatible with the web project format.
 
 ## Run on a Mac
 
@@ -33,7 +33,7 @@ SwiftUI Canvas supplies the 2D drawing surface and the editor uses SwiftUI gestu
 
 ## Verification and remaining architecture
 
-On Linux with Swift 6.0.3, `swift build` succeeded and `swift test` passed 20 tests covering wall and opening validation, persistence, snapping, simple room areas, command replay and undo/redo. These tests do not compile SwiftUI, SceneKit or either Apple app target. Xcode 15 or newer is required to build those targets and verify device behavior.
+On Linux with Swift 6.0.3, `swift build` succeeded and `swift test` passed 22 tests covering wall and opening validation, persistence, snapping, simple room areas, command replay and undo/redo. These tests do not compile SwiftUI, SceneKit or either Apple app target. Xcode 15 or newer is required to build those targets and verify device behavior.
 
 The pure Swift package currently groups model, geometry, codec, operations, history, and a summary query in one module to keep the initial dependency graph small. The Apple targets compile that shared source alongside SwiftUI and SceneKit. As the model grows, the app should consume a proper public core package; rendering and platform UI should depend on core, never the reverse. SceneKit renders the same walls and openings read by Canvas. Canvas is a system drawing abstraction, not a promise of direct Metal control; SceneKit uses Apple's graphics stack. Performance and the longer-term 3D framework choice require profiling on target hardware.
 
@@ -42,3 +42,9 @@ The current editor is a common compact layout, not yet the requested iPhone bott
 Animation should be a separate presentation layer driven by project objects and time; visual airflow is illustrative unless a separately validated engineering model is added. File version 4 is validated, versions 1 through 3 are migrated on import, and unsupported versions are rejected. A future schema change needs explicit version-to-version migration and fixtures before release.
 
 The current editor also contains level creation, editing and empty-level deletion, level selection and basic sofa, table, and chair placeholders, with numeric position, size, and rotation editing. The same model feeds both 2D and 3D. They do not yet have detailed furniture geometry, collision handling, or a full catalog. New Apple UI code is syntax-parsed on Linux only; actual device layout, interactions, and 3D rendering remain unverified. Device images under `previews/` are illustrations, not simulator screenshots.
+
+## Relationship to SmartBau web
+
+The web project is a React/TypeScript application using Three.js, Zustand, and a shared `@smartbau/drawing-engine`. Its drawing engine defines levels, walls, doors and windows in millimetres. It also contains a room-face geometry implementation and a component catalog. These are useful sources for porting behaviors and fixtures; the TypeScript, React state and Three.js code cannot be directly linked as native Swift code. The web DocumentService is partly migrated and documents transaction grouping without atomic rollback, while the native prototype applies operations transactionally to a copy. Do not treat either representation as interchangeable yet.
+
+New native walls and openings use the web drawing defaults converted to metres: 3 m height, 0.2 m thickness, 0.9 × 2.1 m doors, and 1.2 × 1.4 m windows with 0.9 m sill. Existing saved dimensions are preserved. The web also contains separate BIM concept defaults, which differ for some categories; these are not silently substituted for drawing defaults. Native stores metres, the web drawing model uses millimetres, and opening ownership and metadata differ. A tested, explicitly versioned mapping with fixture coverage is required before importing or exporting web projects. Native room detection still only handles isolated simple loops and is not equivalent to the web room-face engine.
