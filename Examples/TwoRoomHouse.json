@@ -1,0 +1,191 @@
+{
+  "formatVersion" : 5,
+  "furniture" : [
+    {
+      "depth" : 0.9,
+      "id" : "A9D35E51-C4BF-4BDA-885D-9F12296021D8",
+      "kind" : "sofa",
+      "levelID" : "00000000-0000-0000-0000-000000000001",
+      "position" : {
+        "x" : 2,
+        "y" : 1.3
+      },
+      "rotation" : 0,
+      "width" : 2
+    },
+    {
+      "depth" : 0.8,
+      "id" : "5C54B482-F38C-4ACF-9397-9CEA2ADBF8AD",
+      "kind" : "table",
+      "levelID" : "00000000-0000-0000-0000-000000000001",
+      "position" : {
+        "x" : 6,
+        "y" : 4.7
+      },
+      "rotation" : 0,
+      "width" : 1.4
+    }
+  ],
+  "name" : "Two Room House Example",
+  "roomLabels" : [
+    {
+      "id" : "E62DACBC-EF65-4B33-9A8D-9C673E64C4A0",
+      "levelID" : "00000000-0000-0000-0000-000000000001",
+      "name" : "Living",
+      "wallIDs" : [
+        "19424497-35E0-4625-AE7B-69870187C1B9",
+        "5E0C1882-CA62-4B4D-8699-BFEF46938418",
+        "BB42FDAA-371B-4CF7-A1D0-17B7DDE8C794",
+        "FFE6506B-FEAF-4BBA-B241-E55C3B65C9BA"
+      ]
+    },
+    {
+      "id" : "7203CF05-3136-4444-9770-9057537DE3E8",
+      "levelID" : "00000000-0000-0000-0000-000000000001",
+      "name" : "Bedroom",
+      "wallIDs" : [
+        "19424497-35E0-4625-AE7B-69870187C1B9",
+        "541CBA93-B559-4B24-8D70-130EC6AC3C41",
+        "84C8BF45-A0EF-4EBD-9E5C-9056B7E5D096",
+        "9BA3CCAA-BB35-4C23-A7AD-53544FCFF612"
+      ]
+    }
+  ],
+  "walls" : [
+    {
+      "end" : {
+        "x" : 4,
+        "y" : 0
+      },
+      "height" : 3,
+      "id" : "5E0C1882-CA62-4B4D-8699-BFEF46938418",
+      "levelID" : "00000000-0000-0000-0000-000000000001",
+      "openings" : [
+        {
+          "height" : 2.1,
+          "id" : "7802155D-E587-4E83-8240-001CA2552E03",
+          "offset" : 2,
+          "width" : 0.9
+        }
+      ],
+      "start" : {
+        "x" : 0,
+        "y" : 0
+      },
+      "thickness" : 0.2
+    },
+    {
+      "end" : {
+        "x" : 8,
+        "y" : 0
+      },
+      "height" : 3,
+      "id" : "84C8BF45-A0EF-4EBD-9E5C-9056B7E5D096",
+      "levelID" : "00000000-0000-0000-0000-000000000001",
+      "openings" : [
+
+      ],
+      "start" : {
+        "x" : 4,
+        "y" : 0
+      },
+      "thickness" : 0.2
+    },
+    {
+      "end" : {
+        "x" : 8,
+        "y" : 6
+      },
+      "height" : 3,
+      "id" : "9BA3CCAA-BB35-4C23-A7AD-53544FCFF612",
+      "levelID" : "00000000-0000-0000-0000-000000000001",
+      "openings" : [
+
+      ],
+      "start" : {
+        "x" : 8,
+        "y" : 0
+      },
+      "thickness" : 0.2
+    },
+    {
+      "end" : {
+        "x" : 4,
+        "y" : 6
+      },
+      "height" : 3,
+      "id" : "541CBA93-B559-4B24-8D70-130EC6AC3C41",
+      "levelID" : "00000000-0000-0000-0000-000000000001",
+      "openings" : [
+        {
+          "height" : 1.4,
+          "id" : "F29090C2-6DAB-4E26-9147-1EA6C93E5556",
+          "kind" : "window",
+          "offset" : 2,
+          "width" : 1.2
+        }
+      ],
+      "start" : {
+        "x" : 8,
+        "y" : 6
+      },
+      "thickness" : 0.2
+    },
+    {
+      "end" : {
+        "x" : 0,
+        "y" : 6
+      },
+      "height" : 3,
+      "id" : "BB42FDAA-371B-4CF7-A1D0-17B7DDE8C794",
+      "levelID" : "00000000-0000-0000-0000-000000000001",
+      "openings" : [
+
+      ],
+      "start" : {
+        "x" : 4,
+        "y" : 6
+      },
+      "thickness" : 0.2
+    },
+    {
+      "end" : {
+        "x" : 0,
+        "y" : 0
+      },
+      "height" : 3,
+      "id" : "FFE6506B-FEAF-4BBA-B241-E55C3B65C9BA",
+      "levelID" : "00000000-0000-0000-0000-000000000001",
+      "openings" : [
+
+      ],
+      "start" : {
+        "x" : 0,
+        "y" : 6
+      },
+      "thickness" : 0.2
+    },
+    {
+      "end" : {
+        "x" : 4,
+        "y" : 6
+      },
+      "height" : 3,
+      "id" : "19424497-35E0-4625-AE7B-69870187C1B9",
+      "levelID" : "00000000-0000-0000-0000-000000000001",
+      "openings" : [
+        {
+          "height" : 2.1,
+          "id" : "B8F3ACB0-C5F9-41A6-A921-209916B8496C",
+          "offset" : 3,
+          "width" : 0.9
+        }
+      ],
+      "start" : {
+        "x" : 4,
+        "y" : 0
+      },
+      "thickness" : 0.2
+    }
+  ]
+}

@@ -374,6 +374,44 @@ final class ProjectTests: XCTestCase {
         XCTAssertEqual(Set(label.wallIDs), Set(room.wallIDs))
         history.undo(); XCTAssertEqual(history.project, before)
     }
+    func testAdjacentRoomsShareWallAndRetainSeparateNames() throws {
+        var history = ProjectHistory()
+        let segments: [(PlanPoint, PlanPoint)] = [
+            (.init(x: 0, y: 0), .init(x: 4, y: 0)), (.init(x: 4, y: 0), .init(x: 8, y: 0)),
+            (.init(x: 8, y: 0), .init(x: 8, y: 6)), (.init(x: 8, y: 6), .init(x: 4, y: 6)),
+            (.init(x: 4, y: 6), .init(x: 0, y: 6)), (.init(x: 0, y: 6), .init(x: 0, y: 0)),
+            (.init(x: 4, y: 0), .init(x: 4, y: 6))
+        ]
+        for (start, end) in segments.reversed() { try history.perform(.addWall(end, start)) }
+        let rooms = history.project.detectedRooms().sorted { $0.labelPosition.x < $1.labelPosition.x }
+        XCTAssertEqual(rooms.count, 2)
+        XCTAssertEqual(rooms[0].area, 24, accuracy: 1e-8)
+        XCTAssertEqual(rooms[1].area, 24, accuracy: 1e-8)
+        XCTAssertEqual(Set(rooms[0].wallIDs).intersection(rooms[1].wallIDs).count, 1)
+        let first = RoomLabel(id: UUID(), levelID: Level.groundID, wallIDs: rooms[0].wallIDs, name: "Living")
+        let second = RoomLabel(id: UUID(), levelID: Level.groundID, wallIDs: rooms[1].wallIDs, name: "Bedroom")
+        try history.perform(.renameRoom(first)); try history.perform(.renameRoom(second))
+        XCTAssertEqual(try ProjectCodec.decode(ProjectCodec.encode(history.project)).roomLabels?.count, 2)
+    }
+    func testUnsplitJunctionSuppressesRoomAreas() throws {
+        var project = Project()
+        let p = [PlanPoint(x: 0, y: 0), PlanPoint(x: 8, y: 0), PlanPoint(x: 8, y: 6), PlanPoint(x: 0, y: 6)]
+        for i in p.indices { try Operation.addWall(p[i], p[(i+1) % p.count]).apply(to: &project) }
+        try Operation.addWall(.init(x: 4, y: 0), .init(x: 4, y: 6)).apply(to: &project)
+        XCTAssertTrue(project.detectedRooms().isEmpty)
+    }
+    func testTwoRoomExampleAndNestedLoops() throws {
+        let example = try TwoRoomHouseExample.make()
+        XCTAssertEqual(example.detectedRooms().count, 2)
+        XCTAssertEqual(Set((example.roomLabels ?? []).map(\.name)), Set(["Living", "Bedroom"]))
+        XCTAssertEqual(ProjectSummary(project: example).doorCount, 2)
+        XCTAssertEqual(try ProjectCodec.decode(ProjectCodec.encode(example)), example)
+        var nested = Project()
+        let outer = [PlanPoint(x: 0,y: 0), .init(x: 8,y: 0), .init(x: 8,y: 6), .init(x: 0,y: 6)]
+        let inner = [PlanPoint(x: 2,y: 2), .init(x: 4,y: 2), .init(x: 4,y: 4), .init(x: 2,y: 4)]
+        for polygon in [outer, inner] { for i in polygon.indices { try Operation.addWall(polygon[i], polygon[(i+1) % polygon.count]).apply(to: &nested) } }
+        XCTAssertTrue(nested.detectedRooms().isEmpty)
+    }
     func testInvalidFilesAndDegenerateWallsAreRejected() throws {
         var project = Project()
         XCTAssertThrowsError(try Operation.addWall(.init(x: 0, y: 0), .init(x: 0, y: 0)).apply(to: &project))

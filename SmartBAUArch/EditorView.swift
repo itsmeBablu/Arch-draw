@@ -36,7 +36,7 @@ struct EditorView: View {
             switch self { case .select: return "cursorarrow"; case .draw: return "pencil.line"; case .pan: return "hand.draw"; case .furnish: return "sofa" }
         }
     }
-    private enum PendingAction { case new, open, sample }
+    private enum PendingAction { case new, open, sample, twoRoomSample }
 
     init(store: ProjectStore) { self.store = store }
 
@@ -137,7 +137,8 @@ struct EditorView: View {
                     Menu {
                         Button { request(.new) } label: { Label("New", systemImage: "doc.badge.plus") }
                         Button { request(.open) } label: { Label("Open", systemImage: "folder") }
-                        Button { request(.sample) } label: { Label("Open example house", systemImage: "house") }
+                        Button { request(.sample) } label: { Label("Open studio example", systemImage: "house") }
+                        Button { request(.twoRoomSample) } label: { Label("Open two-room example", systemImage: "house.and.flag") }
                         Button { exportSnapshot = store.project; exporting = true } label: { Label("Save As", systemImage: "square.and.arrow.down") }
                     } label: { Label("Project", systemImage: "ellipsis.circle") }
                     Button { store.undo() } label: { Label("Undo", systemImage: "arrow.uturn.backward") }.disabled(!store.canUndo).keyboardShortcut("z", modifiers: .command)
@@ -189,9 +190,12 @@ struct EditorView: View {
         switch action {
         case .new: store.replace(with: Project()); activeLevelID = Level.groundID; selectedRoomWallIDs = []; draftStart = nil; draftEnd = nil
         case .open: importing = true
-        case .sample:
-            do { let example = try StudioHouseExample.make(); store.replace(with: example); store.markUnsaved(); activeLevelID = Level.groundID; selectedRoomWallIDs = []; selectedFurnitureID = nil }
-            catch { store.message = error.localizedDescription }
+        case .sample, .twoRoomSample:
+            do {
+                let example: Project
+                if case .twoRoomSample = action { example = try TwoRoomHouseExample.make() } else { example = try StudioHouseExample.make() }
+                store.replace(with: example); store.markUnsaved(); activeLevelID = Level.groundID; selectedRoomWallIDs = []; selectedFurnitureID = nil
+            } catch { store.message = error.localizedDescription }
         }
     }
     private var plan: some View {

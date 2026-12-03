@@ -345,7 +345,7 @@ func orthogonalSnap(_ point: PlanPoint, from start: PlanPoint, tolerance: Double
     return point
 }
 
-/// Derived centre-line area for an isolated, simple closed chain of walls.
+/// Derived centre-line area for a bounded face of an exactly joined wall graph.
 /// This is a plan aid, not a finished floor-area or construction measurement.
 struct DetectedRoom: Equatable {
     var boundary: [PlanPoint]
@@ -357,61 +357,121 @@ struct DetectedRoom: Equatable {
 extension Project {
     func detectedRooms(on levelID: UUID = Level.groundID) -> [DetectedRoom] {
         let walls = self.walls(on: levelID)
-        // Exact endpoint equality is intentional: drawing with endpoint snapping produces
-        // identical coordinates, while guessing across gaps can invent rooms.
+        // Never invent boundaries at crossings or T-junctions that have not been split.
+        for i in walls.indices {
+            for j in walls.indices where j > i {
+                if hasUnjoinedIntersection(walls[i], walls[j]) { return [] }
+            }
+        }
         struct Vertex: Hashable {
             let x: Double
             let y: Double
             init(_ point: PlanPoint) { x = point.x; y = point.y }
             var point: PlanPoint { PlanPoint(x: x, y: y) }
         }
-        var adjacency: [Vertex: [(vertex: Vertex, wall: Int)]] = [:]
-        for (index, wall) in walls.enumerated() {
-            let a = Vertex(wall.start), b = Vertex(wall.end)
-            adjacency[a, default: []].append((b, index))
-            adjacency[b, default: []].append((a, index))
+        struct Edge: Hashable {
+            let index: Int
+            let forward: Bool
+            var twin: Edge { Edge(index: index, forward: !forward) }
         }
-        var visited = Set<Int>()
-        var rooms: [DetectedRoom] = []
-        for first in walls.indices where !visited.contains(first) {
-            let start = Vertex(walls[first].start)
-            var current = start
-            var edge = first
-            var points: [PlanPoint] = []
-            var component = Set<Int>()
-            var valid = true
-            repeat {
-                guard !component.contains(edge), let neighbours = adjacency[current], neighbours.count == 2,
-                      let next = neighbours.first(where: { $0.wall == edge })?.vertex else { valid = false; break }
-                points.append(current.point)
-                component.insert(edge)
-                current = next
-                guard let nextEdges = adjacency[current], nextEdges.count == 2,
-                      let nextEdge = nextEdges.first(where: { $0.wall != edge })?.wall else { valid = false; break }
-                edge = nextEdge
-            } while current != start && component.count <= walls.count
-            // Mark the whole connected component so branches are not reconsidered as rooms.
-            var pending = Array(component)
-            if pending.isEmpty { pending = [first] }
-            while let i = pending.popLast() {
-                guard visited.insert(i).inserted else { continue }
-                for vertex in [Vertex(walls[i].start), Vertex(walls[i].end)] {
-                    pending.append(contentsOf: (adjacency[vertex] ?? []).map(\.wall).filter { !visited.contains($0) })
+        func from(_ edge: Edge) -> Vertex { Vertex(edge.forward ? walls[edge.index].start : walls[edge.index].end) }
+        func to(_ edge: Edge) -> Vertex { Vertex(edge.forward ? walls[edge.index].end : walls[edge.index].start) }
+        var adjacency: [Vertex: [Edge]] = [:]
+        for i in walls.indices {
+            for edge in [Edge(index: i, forward: true), Edge(index: i, forward: false)] {
+                adjacency[from(edge), default: []].append(edge)
+            }
+        }
+        for vertex in Array(adjacency.keys) {
+            adjacency[vertex]?.sort { a, b in
+                let pa = to(a), pb = to(b)
+                return atan2(pa.y - vertex.y, pa.x - vertex.x) < atan2(pb.y - vertex.y, pb.x - vertex.x)
+            }
+        }
+        // Suppress components with open ends; they cannot unambiguously define closed rooms.
+        var checked = Set<Int>(), invalidWalls = Set<Int>()
+        for i in walls.indices where !checked.contains(i) {
+            var pending = [i], component = Set<Int>(), hasOpenEnd = false
+            while let next = pending.popLast() {
+                guard checked.insert(next).inserted else { continue }
+                component.insert(next)
+                for vertex in [Vertex(walls[next].start), Vertex(walls[next].end)] {
+                    let edges = adjacency[vertex] ?? []
+                    if edges.count < 2 { hasOpenEnd = true }
+                    pending.append(contentsOf: edges.map(\.index).filter { !checked.contains($0) })
                 }
             }
-            guard valid, current == start, points.count >= 3, isSimplePolygon(points) else { continue }
-            var twiceArea = 0.0, cx = 0.0, cy = 0.0
-            for i in points.indices {
-                let a = points[i], b = points[(i + 1) % points.count]
-                let cross = a.x * b.y - b.x * a.y
-                twiceArea += cross; cx += (a.x + b.x) * cross; cy += (a.y + b.y) * cross
-            }
-            guard abs(twiceArea) > 0.000001 else { continue }
-            rooms.append(DetectedRoom(boundary: points, wallIDs: component.map { walls[$0].id }.sorted { $0.uuidString < $1.uuidString }, area: abs(twiceArea) / 2,
-                                      labelPosition: PlanPoint(x: cx / (3 * twiceArea), y: cy / (3 * twiceArea))))
+            if hasOpenEnd { invalidWalls.formUnion(component) }
         }
-        return rooms
+        var visited = Set<Edge>(), rooms: [DetectedRoom] = []
+        for i in walls.indices where !invalidWalls.contains(i) {
+            for initial in [Edge(index: i, forward: true), Edge(index: i, forward: false)] where !visited.contains(initial) {
+                var edge = initial, points: [PlanPoint] = [], boundaryIDs = Set<UUID>()
+                var closed = false
+                for _ in 0...(walls.count * 2) {
+                    guard visited.insert(edge).inserted else { break }
+                    points.append(from(edge).point); boundaryIDs.insert(walls[edge.index].id)
+                    let destination = to(edge)
+                    guard let outgoing = adjacency[destination], let reverseIndex = outgoing.firstIndex(of: edge.twin), !outgoing.isEmpty else { break }
+                    edge = outgoing[(reverseIndex + outgoing.count - 1) % outgoing.count]
+                    if edge == initial { closed = true; break }
+                }
+                guard closed, points.count >= 3, isSimplePolygon(points) else { continue }
+                var twiceArea = 0.0, cx = 0.0, cy = 0.0
+                for index in points.indices {
+                    let a = points[index], b = points[(index + 1) % points.count]
+                    let cross = a.x * b.y - b.x * a.y
+                    twiceArea += cross; cx += (a.x + b.x) * cross; cy += (a.y + b.y) * cross
+                }
+                // The outer face has negative winding; only bounded faces are rooms.
+                guard twiceArea > 0.000001 else { continue }
+                rooms.append(DetectedRoom(boundary: points, wallIDs: boundaryIDs.sorted { $0.uuidString < $1.uuidString }, area: twiceArea / 2,
+                                          labelPosition: PlanPoint(x: cx / (3 * twiceArea), y: cy / (3 * twiceArea))))
+            }
+        }
+        // Holes and nested disconnected loops need a richer topology model. Avoid
+        // reporting overlapping areas until holes can be represented correctly.
+        func contains(_ point: PlanPoint, polygon: [PlanPoint]) -> Bool {
+            var inside = false, previous = polygon.count - 1
+            for i in polygon.indices {
+                let a = polygon[i], b = polygon[previous]
+                let cross = (b.x-a.x)*(point.y-a.y) - (b.y-a.y)*(point.x-a.x)
+                if abs(cross) < 1e-9 && point.x >= min(a.x,b.x)-1e-9 && point.x <= max(a.x,b.x)+1e-9 && point.y >= min(a.y,b.y)-1e-9 && point.y <= max(a.y,b.y)+1e-9 { return false }
+                if (a.y > point.y) != (b.y > point.y) && point.x < (b.x-a.x) * (point.y-a.y) / (b.y-a.y) + a.x { inside.toggle() }
+                previous = i
+            }
+            return inside
+        }
+        return rooms.enumerated().filter { i, room in
+            !rooms.enumerated().contains { j, other in
+                i != j && (room.boundary.contains { contains($0, polygon: other.boundary) } || other.boundary.contains { contains($0, polygon: room.boundary) })
+            }
+        }.map(\.element)
     }
+}
+
+/// Returns true for crossings, overlapping segments and unsplit T-junctions.
+private func hasUnjoinedIntersection(_ first: Wall, _ second: Wall) -> Bool {
+    let a = first.start, b = first.end, c = second.start, d = second.end
+    func cross(_ p: PlanPoint, _ q: PlanPoint, _ r: PlanPoint) -> Double { (q.x-p.x)*(r.y-p.y) - (q.y-p.y)*(r.x-p.x) }
+    func on(_ p: PlanPoint, _ q: PlanPoint, _ r: PlanPoint) -> Bool {
+        r.x >= min(p.x,q.x)-1e-9 && r.x <= max(p.x,q.x)+1e-9 && r.y >= min(p.y,q.y)-1e-9 && r.y <= max(p.y,q.y)+1e-9
+    }
+    let shared = [a,b].first { $0 == c || $0 == d }
+    let o1 = cross(a,b,c), o2 = cross(a,b,d), o3 = cross(c,d,a), o4 = cross(c,d,b)
+    if let shared {
+        // Collinear edges pointing in the same direction overlap, even at a shared end.
+        if abs(o1) < 1e-9 && abs(o2) < 1e-9 {
+            let p = a == shared ? b : a, q = c == shared ? d : c
+            return (p.x-shared.x)*(q.x-shared.x) + (p.y-shared.y)*(q.y-shared.y) > 0
+        }
+        return false
+    }
+    if abs(o1) < 1e-9 && on(a,b,c) { return true }
+    if abs(o2) < 1e-9 && on(a,b,d) { return true }
+    if abs(o3) < 1e-9 && on(c,d,a) { return true }
+    if abs(o4) < 1e-9 && on(c,d,b) { return true }
+    return (o1 > 0) != (o2 > 0) && (o3 > 0) != (o4 > 0)
 }
 
 private func isSimplePolygon(_ points: [PlanPoint]) -> Bool {
@@ -556,5 +616,32 @@ private extension Optional {
     func unwrap(or message: String) throws -> Wrapped {
         guard let value = self else { throw ProjectError.invalid(message) }
         return value
+    }
+}
+
+/// Small two-room illustration; dimensions are centre-line, not a finished design.
+enum TwoRoomHouseExample {
+    static func make() throws -> Project {
+        var history = ProjectHistory()
+        try history.perform(.renameProject("Two Room House Example"))
+        let segments: [(PlanPoint, PlanPoint)] = [
+            (.init(x: 0, y: 0), .init(x: 4, y: 0)), (.init(x: 4, y: 0), .init(x: 8, y: 0)),
+            (.init(x: 8, y: 0), .init(x: 8, y: 6)), (.init(x: 8, y: 6), .init(x: 4, y: 6)),
+            (.init(x: 4, y: 6), .init(x: 0, y: 6)), (.init(x: 0, y: 6), .init(x: 0, y: 0)),
+            (.init(x: 4, y: 0), .init(x: 4, y: 6))
+        ]
+        for (start, end) in segments { try history.perform(.addWall(start, end)) }
+        let walls = history.project.walls
+        try history.perform(.addDoor(walls[0].id))
+        try history.perform(.addDoor(walls[6].id))
+        try history.perform(.addWindow(walls[3].id))
+        try history.perform(.addFurniture(Furniture.make(.sofa, at: .init(x: 2, y: 1.3), levelID: Level.groundID)))
+        try history.perform(.addFurniture(Furniture.make(.table, at: .init(x: 6, y: 4.7), levelID: Level.groundID)))
+        let rooms = history.project.detectedRooms().sorted { $0.labelPosition.x < $1.labelPosition.x }
+        guard rooms.count == 2 else { throw ProjectError.invalid("The example rooms could not be detected.") }
+        for (index, room) in rooms.enumerated() {
+            try history.perform(.renameRoom(RoomLabel(id: UUID(), levelID: Level.groundID, wallIDs: room.wallIDs, name: index == 0 ? "Living" : "Bedroom")))
+        }
+        return history.project
     }
 }
