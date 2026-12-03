@@ -1,4 +1,6 @@
 import SwiftUI
+import SmartBAUCore
+import SmartBAUUI
 import SceneKit
 
 struct EditorView: View {
@@ -47,11 +49,9 @@ struct EditorView: View {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 4) {
                             ForEach(PlanTool.allCases, id: \.self) { item in
-                                Button { tool = item; draftStart = nil; draftEnd = nil } label: {
-                                    Label(item.rawValue, systemImage: item.symbol).font(.caption.weight(.medium))
-                                        .padding(.horizontal, 10).frame(minHeight: 44)
-                                        .background(tool == item ? Color("Selection") : Color.clear, in: RoundedRectangle(cornerRadius: 8))
-                                }.buttonStyle(.plain).accessibilityAddTraits(tool == item ? .isSelected : [])
+                                ArchToolButton(item.rawValue, symbol: item.symbol, isSelected: tool == item, selectionColor: Color("Selection")) {
+                                    tool = item; draftStart = nil; draftEnd = nil
+                                }
                             }
                         }
                     }
@@ -369,7 +369,7 @@ struct FurnitureInspector: View {
         }.padding(12).background(.bar).onAppear(perform: refresh).onChange(of: item) { _, _ in refresh() }
     }
     private func field(_ label: String, _ value: Binding<String>) -> some View {
-        VStack(alignment: .leading) { Text(label).font(.caption); TextField(label, text: value).textFieldStyle(.roundedBorder) }
+        ArchLabeledField(label, text: value, maximumWidth: nil)
     }
     private func refresh() {
         x = String(format: "%.2f", item.position.x); y = String(format: "%.2f", item.position.y)
@@ -438,7 +438,7 @@ struct WallInspector: View {
                 else if !new.openings.contains(where: { $0.id == selectedOpeningID }) { selectedOpeningID = new.openings.first?.id }
             }
     }
-    private func field(_ title: String, text: Binding<String>) -> some View { VStack(alignment: .leading) { Text(title).font(.caption); TextField(title, text: text).textFieldStyle(.roundedBorder) }.frame(maxWidth: 130) }
+    private func field(_ title: String, text: Binding<String>) -> some View { ArchLabeledField(title, text: text) }
     private func refresh() { length = String(format: "%.2f", wall.length); height = String(format: "%.2f", wall.height); thickness = String(format: "%.2f", wall.thickness) }
 }
 
@@ -479,7 +479,7 @@ struct DoorInspector: View {
         }.onAppear(perform: refresh).onChange(of: opening) { _, _ in refresh() }
     }
     private func field(_ title: String, text: Binding<String>) -> some View {
-        VStack(alignment: .leading) { Text(title).font(.caption); TextField(title, text: text).textFieldStyle(.roundedBorder) }.frame(maxWidth: 130)
+        ArchLabeledField(title, text: text)
     }
     private func refresh() {
         offset = String(format: "%.2f", opening.offset)

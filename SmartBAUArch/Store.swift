@@ -1,4 +1,5 @@
 import SwiftUI
+import SmartBAUCore
 import UniformTypeIdentifiers
 
 extension UTType { static let smartBAUProject = UTType(exportedAs: "com.smartbau.arch.project", conformingTo: .json) }

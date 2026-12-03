@@ -1,84 +1,100 @@
 import Foundation
 
 // All distances are metres, in a right-handed plan with y mapped to 3D z.
-struct PlanPoint: Codable, Equatable {
-    var x: Double
-    var y: Double
-    func distance(to other: Self) -> Double { hypot(other.x - x, other.y - y) }
+public struct PlanPoint: Codable, Equatable {
+    public init(x: Double, y: Double) { self.x = x; self.y = y }
+    public var x: Double
+    public var y: Double
+    public func distance(to other: Self) -> Double { hypot(other.x - x, other.y - y) }
 }
-enum OpeningKind: String, Codable { case door, window }
-enum DoorHinge: String, Codable, CaseIterable { case start, end }
-enum DoorSwing: String, Codable, CaseIterable { case left, right }
-struct Opening: Codable, Identifiable, Equatable {
-    var id = UUID()
-    var kind: OpeningKind? = nil // nil is a door in version 1 files created before windows existed.
-    var storedSillHeight: Double? = nil
-    var hinge: DoorHinge? = nil
-    var swing: DoorSwing? = nil
-    var sillHeight: Double { kind == .window ? (storedSillHeight ?? 0.9) : 0 }
-    var offset: Double // Distance along the wall's centre line, measured to opening centre.
-    var width: Double = 0.9
-    var height: Double = 2.1
+public enum OpeningKind: String, Codable { case door, window }
+public enum DoorHinge: String, Codable, CaseIterable { case start, end }
+public enum DoorSwing: String, Codable, CaseIterable { case left, right }
+public struct Opening: Codable, Identifiable, Equatable {
+    public init(id: UUID = UUID(), kind: OpeningKind? = nil, storedSillHeight: Double? = nil, hinge: DoorHinge? = nil, swing: DoorSwing? = nil, offset: Double, width: Double = 0.9, height: Double = 2.1) {
+        self.id = id; self.kind = kind; self.storedSillHeight = storedSillHeight; self.hinge = hinge; self.swing = swing
+        self.offset = offset; self.width = width; self.height = height
+    }
+    public var id = UUID()
+    public var kind: OpeningKind? = nil // nil is a door in version 1 files created before windows existed.
+    public var storedSillHeight: Double? = nil
+    public var hinge: DoorHinge? = nil
+    public var swing: DoorSwing? = nil
+    public var sillHeight: Double { kind == .window ? (storedSillHeight ?? 0.9) : 0 }
+    public var offset: Double // Distance along the wall's centre line, measured to opening centre.
+    public var width: Double = 0.9
+    public var height: Double = 2.1
 }
-struct Wall: Codable, Identifiable, Equatable {
-    var id = UUID()
-    var start: PlanPoint
-    var end: PlanPoint
-    var levelID: UUID? = nil
-    var height: Double = 3.0
-    var thickness: Double = 0.2
-    var openings: [Opening] = []
-    var length: Double { start.distance(to: end) }
+public struct Wall: Codable, Identifiable, Equatable {
+    public init(id: UUID = UUID(), start: PlanPoint, end: PlanPoint, levelID: UUID? = nil, height: Double = 3.0, thickness: Double = 0.2, openings: [Opening] = []) {
+        self.id = id; self.start = start; self.end = end; self.levelID = levelID
+        self.height = height; self.thickness = thickness; self.openings = openings
+    }
+    public var id = UUID()
+    public var start: PlanPoint
+    public var end: PlanPoint
+    public var levelID: UUID? = nil
+    public var height: Double = 3.0
+    public var thickness: Double = 0.2
+    public var openings: [Opening] = []
+    public var length: Double { start.distance(to: end) }
 }
-struct Level: Codable, Equatable, Identifiable {
-    static let groundID = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
-    var id: UUID
-    var name: String
-    var elevation: Double
-    static let ground = Level(id: groundID, name: "Ground floor", elevation: 0)
+public struct Level: Codable, Equatable, Identifiable {
+    public init(id: UUID, name: String, elevation: Double) { self.id = id; self.name = name; self.elevation = elevation }
+    public static let groundID = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
+    public var id: UUID
+    public var name: String
+    public var elevation: Double
+    public static let ground = Level(id: groundID, name: "Ground floor", elevation: 0)
 }
-struct RoomLabel: Codable, Equatable, Identifiable {
-    var id: UUID
-    var levelID: UUID
-    var wallIDs: [UUID]
-    var name: String
+public struct RoomLabel: Codable, Equatable, Identifiable {
+    public init(id: UUID, levelID: UUID, wallIDs: [UUID], name: String) { self.id = id; self.levelID = levelID; self.wallIDs = wallIDs; self.name = name }
+    public var id: UUID
+    public var levelID: UUID
+    public var wallIDs: [UUID]
+    public var name: String
 }
-enum FurnitureKind: String, Codable, CaseIterable { case sofa, table, chair }
-struct Furniture: Codable, Identifiable, Equatable {
-    var id: UUID
-    var levelID: UUID
-    var kind: FurnitureKind
-    var position: PlanPoint
-    var width: Double
-    var depth: Double
-    var rotation: Double // radians
-    static func make(_ kind: FurnitureKind, at point: PlanPoint, levelID: UUID) -> Furniture {
+public enum FurnitureKind: String, Codable, CaseIterable { case sofa, table, chair }
+public struct Furniture: Codable, Identifiable, Equatable {
+    public init(id: UUID, levelID: UUID, kind: FurnitureKind, position: PlanPoint, width: Double, depth: Double, rotation: Double) {
+        self.id = id; self.levelID = levelID; self.kind = kind; self.position = position
+        self.width = width; self.depth = depth; self.rotation = rotation
+    }
+    public var id: UUID
+    public var levelID: UUID
+    public var kind: FurnitureKind
+    public var position: PlanPoint
+    public var width: Double
+    public var depth: Double
+    public var rotation: Double // radians
+    public static func make(_ kind: FurnitureKind, at point: PlanPoint, levelID: UUID) -> Furniture {
         let size: (Double, Double) = kind == .sofa ? (2, 0.9) : kind == .table ? (1.4, 0.8) : (0.5, 0.5)
         return Furniture(id: UUID(), levelID: levelID, kind: kind, position: point, width: size.0, depth: size.1, rotation: 0)
     }
 }
-struct Project: Codable, Equatable {
-    var formatVersion = 5
-    var name = "Untitled Project"
-    var walls: [Wall] = []
+public struct Project: Codable, Equatable {
+    public init() {}
+    public var formatVersion = 5
+    public var name = "Untitled Project"
+    public var walls: [Wall] = []
     // Missing values decode older files. The ground level has a fixed, reserved ID.
-    var additionalLevels: [Level]? = nil
-    var roomLabels: [RoomLabel]? = nil
-    var furniture: [Furniture]? = nil
-    var levels: [Level] { [Level.ground] + (additionalLevels ?? []) }
-    func walls(on levelID: UUID) -> [Wall] { walls.filter { ($0.levelID ?? Level.groundID) == levelID } }
+    public var additionalLevels: [Level]? = nil
+    public var roomLabels: [RoomLabel]? = nil
+    public var furniture: [Furniture]? = nil
+    public var levels: [Level] { [Level.ground] + (additionalLevels ?? []) }
+    public func walls(on levelID: UUID) -> [Wall] { walls.filter { ($0.levelID ?? Level.groundID) == levelID } }
 }
 
-enum ProjectError: LocalizedError {
+public enum ProjectError: LocalizedError {
     case invalid(String)
-    var errorDescription: String? { if case let .invalid(message) = self { return message }; return nil }
+    public var errorDescription: String? { if case let .invalid(message) = self { return message }; return nil }
 }
 
-enum Operation: Codable {
+public enum Operation: Codable {
     case insertWall(Wall)
-    static func addWall(_ start: PlanPoint, _ end: PlanPoint, levelID: UUID = Level.groundID) -> Self { .insertWall(Wall(start: start, end: end, levelID: levelID)) }
-    static func addDoor(_ wallID: UUID) -> Self { .insertOpening(wallID: wallID, openingID: UUID(), kind: nil) }
-    static func addWindow(_ wallID: UUID) -> Self { .insertOpening(wallID: wallID, openingID: UUID(), kind: .window) }
+    public static func addWall(_ start: PlanPoint, _ end: PlanPoint, levelID: UUID = Level.groundID) -> Self { .insertWall(Wall(start: start, end: end, levelID: levelID)) }
+    public static func addDoor(_ wallID: UUID) -> Self { .insertOpening(wallID: wallID, openingID: UUID(), kind: nil) }
+    public static func addWindow(_ wallID: UUID) -> Self { .insertOpening(wallID: wallID, openingID: UUID(), kind: .window) }
     case renameProject(String)
     case addLevel(Level)
     case updateLevel(Level)
@@ -90,7 +106,7 @@ enum Operation: Codable {
     case updateWall(UUID, length: Double, height: Double, thickness: Double)
     case insertOpening(wallID: UUID, openingID: UUID, kind: OpeningKind?)
     case splitWall(wallID: UUID, distance: Double, newWallID: UUID)
-    static func splitWall(_ wallID: UUID, distance: Double) -> Self { .splitWall(wallID: wallID, distance: distance, newWallID: UUID()) }
+    public static func splitWall(_ wallID: UUID, distance: Double) -> Self { .splitWall(wallID: wallID, distance: distance, newWallID: UUID()) }
     case setWallThickness(UUID, Double)
     case moveWall(UUID, dx: Double, dy: Double)
     case updateDoor(wallID: UUID, openingID: UUID, offset: Double, width: Double, height: Double)
@@ -98,7 +114,7 @@ enum Operation: Codable {
     case deleteDoor(wallID: UUID, openingID: UUID)
     case deleteWall(UUID)
 
-    func apply(to project: inout Project) throws {
+    public func apply(to project: inout Project) throws {
         switch self {
         case let .insertWall(wall):
             guard !project.walls.contains(where: { $0.id == wall.id }), wall.start.x.isFinite, wall.start.y.isFinite, wall.end.x.isFinite, wall.end.y.isFinite, wall.length >= 0.1 else { throw ProjectError.invalid("A wall must have a unique ID and be at least 0.1 m long.") }
@@ -253,7 +269,7 @@ enum Operation: Codable {
     }
 }
 
-extension Project {
+public extension Project {
     func validate() throws {
         guard formatVersion == 5 else { throw ProjectError.invalid("Unsupported project version \(formatVersion).") }
         guard !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, name.count <= 100 else { throw ProjectError.invalid("The project name is invalid.") }
@@ -296,7 +312,7 @@ extension Project {
 }
 
 /// A 90-degree schematic swing for a hinged door, in plan coordinates.
-func doorSwingArc(wall: Wall, opening: Opening, steps: Int = 12) -> [PlanPoint] {
+public func doorSwingArc(wall: Wall, opening: Opening, steps: Int = 12) -> [PlanPoint] {
     guard opening.kind != .window, wall.length >= 0.1, opening.width > 0, steps > 0 else { return [] }
     let dx = (wall.end.x - wall.start.x) / wall.length, dy = (wall.end.y - wall.start.y) / wall.length
     let atStart = opening.hinge != .end
@@ -313,7 +329,7 @@ func doorSwingArc(wall: Wall, opening: Opening, steps: Int = 12) -> [PlanPoint] 
 }
 
 /// Place the first opening centrally; later openings use the first available gap.
-func availableOpeningOffset(width: Double, in wall: Wall) -> Double? {
+public func availableOpeningOffset(width: Double, in wall: Wall) -> Double? {
     guard width.isFinite, width > 0 else { return nil }
     let margin = 0.1
     let sorted = wall.openings.sorted { $0.offset < $1.offset }
@@ -328,7 +344,7 @@ func availableOpeningOffset(width: Double, in wall: Wall) -> Double? {
 }
 
 // Snap only to existing endpoints; a screen-space tolerance is converted to metres by the caller.
-func snappedEndpoint(_ point: PlanPoint, walls: [Wall], tolerance: Double) -> PlanPoint {
+public func snappedEndpoint(_ point: PlanPoint, walls: [Wall], tolerance: Double) -> PlanPoint {
     guard tolerance.isFinite, tolerance > 0 else { return point }
     let candidates = walls.flatMap { [$0.start, $0.end] }
     guard let nearest = candidates.min(by: { point.distance(to: $0) < point.distance(to: $1) }),
@@ -337,7 +353,7 @@ func snappedEndpoint(_ point: PlanPoint, walls: [Wall], tolerance: Double) -> Pl
 }
 
 /// Align a point horizontally or vertically when close to either axis.
-func orthogonalSnap(_ point: PlanPoint, from start: PlanPoint, tolerance: Double) -> PlanPoint {
+public func orthogonalSnap(_ point: PlanPoint, from start: PlanPoint, tolerance: Double) -> PlanPoint {
     guard tolerance.isFinite, tolerance > 0 else { return point }
     let dx = abs(point.x - start.x), dy = abs(point.y - start.y)
     if dy <= tolerance && dy <= dx { return PlanPoint(x: point.x, y: start.y) }
@@ -347,14 +363,14 @@ func orthogonalSnap(_ point: PlanPoint, from start: PlanPoint, tolerance: Double
 
 /// Derived centre-line area for a bounded face of an exactly joined wall graph.
 /// This is a plan aid, not a finished floor-area or construction measurement.
-struct DetectedRoom: Equatable {
-    var boundary: [PlanPoint]
-    var wallIDs: [UUID]
-    var area: Double
-    var labelPosition: PlanPoint
+public struct DetectedRoom: Equatable {
+    public var boundary: [PlanPoint]
+    public var wallIDs: [UUID]
+    public var area: Double
+    public var labelPosition: PlanPoint
 }
 
-extension Project {
+public extension Project {
     func detectedRooms(on levelID: UUID = Level.groundID) -> [DetectedRoom] {
         let walls = self.walls(on: levelID)
         // Never invent boundaries at crossings or T-junctions that have not been split.
@@ -501,14 +517,14 @@ private func isSimplePolygon(_ points: [PlanPoint]) -> Bool {
 }
 
 /// The persistence boundary rejects unsupported versions and invalid data before use.
-enum ProjectCodec {
-    static func decode(_ data: Data) throws -> Project {
+public enum ProjectCodec {
+    public static func decode(_ data: Data) throws -> Project {
         var project = try JSONDecoder().decode(Project.self, from: data)
         if (1...4).contains(project.formatVersion) { project.formatVersion = 5 }
         try project.validate()
         return project
     }
-    static func encode(_ project: Project) throws -> Data {
+    public static func encode(_ project: Project) throws -> Data {
         try project.validate()
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -517,13 +533,14 @@ enum ProjectCodec {
 }
 
 /// A local crash-recovery draft. Explicit exports remain separate user-owned files.
-struct ProjectDraftStore {
-    let url: URL
-    func load() throws -> Project? {
+public struct ProjectDraftStore {
+    public init(url: URL) { self.url = url }
+    public let url: URL
+    public func load() throws -> Project? {
         guard FileManager.default.fileExists(atPath: url.path) else { return nil }
         return try ProjectCodec.decode(Data(contentsOf: url))
     }
-    func save(_ project: Project) throws {
+    public func save(_ project: Project) throws {
         let data = try ProjectCodec.encode(project)
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try data.write(to: url, options: .atomic)
@@ -531,14 +548,14 @@ struct ProjectDraftStore {
 }
 
 /// Validated, transactional command execution shared by app and future adapters.
-struct ProjectHistory {
-    private(set) var project: Project
+public struct ProjectHistory {
+    public private(set) var project: Project
     private var undoStack: [Project] = []
     private var redoStack: [Project] = []
-    var canUndo: Bool { !undoStack.isEmpty }
-    var canRedo: Bool { !redoStack.isEmpty }
-    init(project: Project = Project()) { self.project = project }
-    mutating func perform(_ operation: Operation) throws {
+    public var canUndo: Bool { !undoStack.isEmpty }
+    public var canRedo: Bool { !redoStack.isEmpty }
+    public init(project: Project = Project()) { self.project = project }
+    public mutating func perform(_ operation: Operation) throws {
         var next = project
         try operation.apply(to: &next)
         try next.validate()
@@ -548,29 +565,29 @@ struct ProjectHistory {
         project = next
     }
     /// A whole proposal is validated before it is committed as one undo step.
-    mutating func performBatch(_ operations: [Operation]) throws {
+    public mutating func performBatch(_ operations: [Operation]) throws {
         var next = project
         for operation in operations { try operation.apply(to: &next); try next.validate() }
         guard next != project else { return }
         undoStack.append(project); redoStack.removeAll(); project = next
     }
-    mutating func undo() {
+    public mutating func undo() {
         guard let previous = undoStack.popLast() else { return }
         redoStack.append(project); project = previous
     }
-    mutating func redo() {
+    public mutating func redo() {
         guard let next = redoStack.popLast() else { return }
         undoStack.append(project); project = next
     }
 }
 
 /// A compact, provider-neutral summary for targeted tools; no AI service is required.
-struct ProjectSummary: Codable, Equatable {
-    var wallCount: Int
-    var doorCount: Int
-    var windowCount: Int
-    var detectedRoomCount: Int
-    init(project: Project) {
+public struct ProjectSummary: Codable, Equatable {
+    public var wallCount: Int
+    public var doorCount: Int
+    public var windowCount: Int
+    public var detectedRoomCount: Int
+    public init(project: Project) {
         wallCount = project.walls.count
         let openings = project.walls.flatMap(\.openings)
         doorCount = openings.filter { $0.kind != .window }.count
@@ -580,14 +597,14 @@ struct ProjectSummary: Codable, Equatable {
 }
 
 /// Small deterministic tools for a future assistant or a local editor workflow.
-enum ProjectTools {
-    static func walls(on levelID: UUID, in project: Project) throws -> [Wall] {
+public enum ProjectTools {
+    public static func walls(on levelID: UUID, in project: Project) throws -> [Wall] {
         guard project.levels.contains(where: { $0.id == levelID }) else { throw ProjectError.invalid("Level no longer exists.") }
         return project.walls(on: levelID)
     }
     /// Preview never changes the input. Applying the same proposal to the same
     /// starting project produces the same result because entity IDs are in commands.
-    static func preview(_ operations: [Operation], on project: Project) throws -> Project {
+    public static func preview(_ operations: [Operation], on project: Project) throws -> Project {
         try project.validate()
         var history = ProjectHistory(project: project)
         try history.performBatch(operations)
@@ -596,8 +613,8 @@ enum ProjectTools {
 }
 
 /// A deliberately modest, single-room sample, not a complete or buildable house design.
-enum StudioHouseExample {
-    static func make() throws -> Project {
+public enum StudioHouseExample {
+    public static func make() throws -> Project {
         var history = ProjectHistory()
         try history.perform(.renameProject("Studio House Example"))
         let corners = [PlanPoint(x: 0, y: 0), PlanPoint(x: 8, y: 0), PlanPoint(x: 8, y: 6), PlanPoint(x: 0, y: 6)]
@@ -620,8 +637,8 @@ private extension Optional {
 }
 
 /// Small two-room illustration; dimensions are centre-line, not a finished design.
-enum TwoRoomHouseExample {
-    static func make() throws -> Project {
+public enum TwoRoomHouseExample {
+    public static func make() throws -> Project {
         var history = ProjectHistory()
         try history.perform(.renameProject("Two Room House Example"))
         let segments: [(PlanPoint, PlanPoint)] = [
