@@ -59,5 +59,6 @@ struct ProjectDocument: FileDocument {
     func undo() { history.undo(); project = history.project; selectedID = nil; persistDraft() }
     func redo() { history.redo(); project = history.project; selectedID = nil; persistDraft() }
     func markSaved(_ snapshot: Project) { savedProject = snapshot }
+    func markUnsaved() { savedProject = Project() }
     func replace(with project: Project) { self.project = project; savedProject = project; selectedID = nil; history = ProjectHistory(project: project); persistDraft() }
 }

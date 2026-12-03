@@ -301,6 +301,36 @@ final class ProjectTests: XCTestCase {
         XCTAssertThrowsError(try ProjectDraftStore(url: url).load())
         XCTAssertEqual(try Data(contentsOf: url), original)
     }
+    func testStudioHouseExampleAndSavedFile() throws {
+        let project = try StudioHouseExample.make()
+        try project.validate()
+        XCTAssertEqual(project.name, "Studio House Example")
+        XCTAssertEqual(project.walls.count, 4)
+        XCTAssertEqual(project.detectedRooms().count, 1)
+        XCTAssertEqual(try XCTUnwrap(project.detectedRooms().first).area, 48, accuracy: 1e-8)
+        XCTAssertEqual(project.roomLabels?.first?.name, "Studio")
+        XCTAssertEqual(ProjectSummary(project: project).doorCount, 1)
+        XCTAssertEqual(ProjectSummary(project: project).windowCount, 1)
+        XCTAssertEqual(project.furniture?.count, 2)
+        XCTAssertEqual(try ProjectCodec.decode(ProjectCodec.encode(project)), project)
+    }
+    func testProjectToolPreviewAndAtomicBatch() throws {
+        let initial = Project()
+        let wallCommand = Operation.addWall(.init(x: 0, y: 0), .init(x: 4, y: 0))
+        let proposal = [Operation.renameProject("Proposed"), wallCommand]
+        let preview = try ProjectTools.preview(proposal, on: initial)
+        XCTAssertTrue(initial.walls.isEmpty)
+        XCTAssertEqual(try ProjectTools.walls(on: Level.groundID, in: preview).count, 1)
+        var history = ProjectHistory(project: initial)
+        try history.performBatch(proposal)
+        XCTAssertEqual(history.project, preview)
+        history.undo(); XCTAssertEqual(history.project, initial)
+        history.redo(); XCTAssertEqual(history.project, preview)
+        let before = history.project
+        XCTAssertThrowsError(try history.performBatch([.renameProject("Changed"), .setWallThickness(UUID(), 0.2)]))
+        XCTAssertEqual(history.project, before)
+        XCTAssertThrowsError(try ProjectTools.walls(on: UUID(), in: before))
+    }
     func testInvalidFilesAndDegenerateWallsAreRejected() throws {
         var project = Project()
         XCTAssertThrowsError(try Operation.addWall(.init(x: 0, y: 0), .init(x: 0, y: 0)).apply(to: &project))

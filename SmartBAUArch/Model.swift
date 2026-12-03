@@ -79,6 +79,7 @@ enum Operation: Codable {
     static func addWall(_ start: PlanPoint, _ end: PlanPoint, levelID: UUID = Level.groundID) -> Self { .insertWall(Wall(start: start, end: end, levelID: levelID)) }
     static func addDoor(_ wallID: UUID) -> Self { .insertOpening(wallID: wallID, openingID: UUID(), kind: nil) }
     static func addWindow(_ wallID: UUID) -> Self { .insertOpening(wallID: wallID, openingID: UUID(), kind: .window) }
+    case renameProject(String)
     case addLevel(Level)
     case updateLevel(Level)
     case deleteLevel(UUID)
@@ -100,6 +101,10 @@ enum Operation: Codable {
         case let .insertWall(wall):
             guard !project.walls.contains(where: { $0.id == wall.id }), wall.start.x.isFinite, wall.start.y.isFinite, wall.end.x.isFinite, wall.end.y.isFinite, wall.length >= 0.1 else { throw ProjectError.invalid("A wall must have a unique ID and be at least 0.1 m long.") }
             project.walls.append(wall)
+        case let .renameProject(name):
+            let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty, trimmed.count <= 100 else { throw ProjectError.invalid("Enter a project name of at most 100 characters.") }
+            project.name = trimmed
         case let .addFurniture(item):
             guard !(project.furniture ?? []).contains(where: { $0.id == item.id }) else { throw ProjectError.invalid("Furniture ID already exists.") }
             project.furniture = (project.furniture ?? []) + [item]
@@ -221,6 +226,7 @@ enum Operation: Codable {
 extension Project {
     func validate() throws {
         guard formatVersion == 5 else { throw ProjectError.invalid("Unsupported project version \(formatVersion).") }
+        guard !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, name.count <= 100 else { throw ProjectError.invalid("The project name is invalid.") }
         var ids = Set<UUID>()
         for level in levels {
             guard ids.insert(level.id).inserted, !level.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, level.name.count <= 100,
@@ -451,6 +457,13 @@ struct ProjectHistory {
         redoStack.removeAll()
         project = next
     }
+    /// A whole proposal is validated before it is committed as one undo step.
+    mutating func performBatch(_ operations: [Operation]) throws {
+        var next = project
+        for operation in operations { try operation.apply(to: &next); try next.validate() }
+        guard next != project else { return }
+        undoStack.append(project); redoStack.removeAll(); project = next
+    }
     mutating func undo() {
         guard let previous = undoStack.popLast() else { return }
         redoStack.append(project); project = previous
@@ -473,5 +486,45 @@ struct ProjectSummary: Codable, Equatable {
         doorCount = openings.filter { $0.kind != .window }.count
         windowCount = openings.filter { $0.kind == .window }.count
         detectedRoomCount = project.levels.reduce(0) { $0 + project.detectedRooms(on: $1.id).count }
+    }
+}
+
+/// Small deterministic tools for a future assistant or a local editor workflow.
+enum ProjectTools {
+    static func walls(on levelID: UUID, in project: Project) throws -> [Wall] {
+        guard project.levels.contains(where: { $0.id == levelID }) else { throw ProjectError.invalid("Level no longer exists.") }
+        return project.walls(on: levelID)
+    }
+    /// Preview never changes the input. Applying the same proposal to the same
+    /// starting project produces the same result because entity IDs are in commands.
+    static func preview(_ operations: [Operation], on project: Project) throws -> Project {
+        try project.validate()
+        var history = ProjectHistory(project: project)
+        try history.performBatch(operations)
+        return history.project
+    }
+}
+
+/// A deliberately modest, single-room sample, not a complete or buildable house design.
+enum StudioHouseExample {
+    static func make() throws -> Project {
+        var history = ProjectHistory()
+        try history.perform(.renameProject("Studio House Example"))
+        let corners = [PlanPoint(x: 0, y: 0), PlanPoint(x: 8, y: 0), PlanPoint(x: 8, y: 6), PlanPoint(x: 0, y: 6)]
+        for i in corners.indices { try history.perform(.addWall(corners[i], corners[(i + 1) % corners.count])) }
+        let walls = history.project.walls
+        try history.perform(.addDoor(walls[0].id))
+        try history.perform(.addWindow(walls[2].id))
+        try history.perform(.addFurniture(Furniture.make(.sofa, at: PlanPoint(x: 2, y: 2), levelID: Level.groundID)))
+        try history.perform(.addFurniture(Furniture.make(.table, at: PlanPoint(x: 5.2, y: 3.5), levelID: Level.groundID)))
+        let room = try history.project.detectedRooms().first.unwrap(or: "The example room could not be detected.")
+        try history.perform(.renameRoom(RoomLabel(id: UUID(), levelID: Level.groundID, wallIDs: room.wallIDs, name: "Studio")))
+        return history.project
+    }
+}
+private extension Optional {
+    func unwrap(or message: String) throws -> Wrapped {
+        guard let value = self else { throw ProjectError.invalid(message) }
+        return value
     }
 }

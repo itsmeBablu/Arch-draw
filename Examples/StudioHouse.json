@@ -1,0 +1,124 @@
+{
+  "formatVersion" : 5,
+  "furniture" : [
+    {
+      "depth" : 0.9,
+      "id" : "30E6C7C9-1BA6-4A7A-9676-29E402AEB2AE",
+      "kind" : "sofa",
+      "levelID" : "00000000-0000-0000-0000-000000000001",
+      "position" : {
+        "x" : 2,
+        "y" : 2
+      },
+      "rotation" : 0,
+      "width" : 2
+    },
+    {
+      "depth" : 0.8,
+      "id" : "1E390F78-FE15-442B-A4C6-B7D75B0B49FA",
+      "kind" : "table",
+      "levelID" : "00000000-0000-0000-0000-000000000001",
+      "position" : {
+        "x" : 5.2,
+        "y" : 3.5
+      },
+      "rotation" : 0,
+      "width" : 1.4
+    }
+  ],
+  "name" : "Studio House Example",
+  "roomLabels" : [
+    {
+      "id" : "1F9DC9FA-6F9D-4F09-9246-B0963B7CCD38",
+      "levelID" : "00000000-0000-0000-0000-000000000001",
+      "name" : "Studio",
+      "wallIDs" : [
+        "038056CC-8792-456F-B4E1-F00C0F33690D",
+        "22DA47DA-7BA4-4930-B0DD-890670CA6E29",
+        "46932D2E-5F99-4439-8D13-8F80354B804C",
+        "48CD60AD-92FA-4ACF-B9C6-0163971795F3"
+      ]
+    }
+  ],
+  "walls" : [
+    {
+      "end" : {
+        "x" : 8,
+        "y" : 0
+      },
+      "height" : 3,
+      "id" : "48CD60AD-92FA-4ACF-B9C6-0163971795F3",
+      "levelID" : "00000000-0000-0000-0000-000000000001",
+      "openings" : [
+        {
+          "height" : 2.1,
+          "id" : "B791C4DA-E254-4095-87A8-1FFE7A4CBA41",
+          "offset" : 4,
+          "width" : 0.9
+        }
+      ],
+      "start" : {
+        "x" : 0,
+        "y" : 0
+      },
+      "thickness" : 0.2
+    },
+    {
+      "end" : {
+        "x" : 8,
+        "y" : 6
+      },
+      "height" : 3,
+      "id" : "22DA47DA-7BA4-4930-B0DD-890670CA6E29",
+      "levelID" : "00000000-0000-0000-0000-000000000001",
+      "openings" : [
+
+      ],
+      "start" : {
+        "x" : 8,
+        "y" : 0
+      },
+      "thickness" : 0.2
+    },
+    {
+      "end" : {
+        "x" : 0,
+        "y" : 6
+      },
+      "height" : 3,
+      "id" : "038056CC-8792-456F-B4E1-F00C0F33690D",
+      "levelID" : "00000000-0000-0000-0000-000000000001",
+      "openings" : [
+        {
+          "height" : 1.4,
+          "id" : "81DFDEEC-8574-4EBC-B23C-41435182FA1A",
+          "kind" : "window",
+          "offset" : 4,
+          "width" : 1.2
+        }
+      ],
+      "start" : {
+        "x" : 8,
+        "y" : 6
+      },
+      "thickness" : 0.2
+    },
+    {
+      "end" : {
+        "x" : 0,
+        "y" : 0
+      },
+      "height" : 3,
+      "id" : "46932D2E-5F99-4439-8D13-8F80354B804C",
+      "levelID" : "00000000-0000-0000-0000-000000000001",
+      "openings" : [
+
+      ],
+      "start" : {
+        "x" : 0,
+        "y" : 6
+      },
+      "thickness" : 0.2
+    }
+  ]
+}
