@@ -13,6 +13,7 @@ struct EditorView: View {
     @State private var snapping = true
     @State private var orthogonal = true
     @State private var show3D = false
+    @State private var scene = makeScene(project: Project())
     @State private var activeLevelID = Level.groundID
     @State private var furnitureKind: FurnitureKind = .sofa
     @State private var selectedFurnitureID: UUID?
@@ -146,10 +147,12 @@ struct EditorView: View {
             }
             .navigationTitle("SmartBAU Arch")
             .tint(Color("AccentColor"))
+            .onChange(of: show3D) { _, visible in if visible { updateSceneGeometry(scene, project: store.project) } }
             .onChange(of: store.selectedID) { _, value in if value != nil { inspectorExpanded = true } }
             .onChange(of: selectedFurnitureID) { _, value in if value != nil { inspectorExpanded = true } }
             .onChange(of: selectedRoomWallIDs) { _, value in if !value.isEmpty { inspectorExpanded = true } }
             .onChange(of: store.project) { _, project in
+                if show3D { updateSceneGeometry(scene, project: project) }
                 if !project.levels.contains(where: { $0.id == activeLevelID }) { activeLevelID = Level.groundID }
                 if selectedRoom == nil { selectedRoomWallIDs = [] }
                 if selectedFurniture == nil { selectedFurnitureID = nil }
@@ -321,7 +324,7 @@ struct EditorView: View {
     private var hasSelection: Bool { store.selectedWall != nil || selectedFurniture != nil || selectedRoom != nil }
     @ViewBuilder private var drawingSurface: some View {
         if show3D {
-            SceneView(scene: makeScene(project: store.project), options: [.allowsCameraControl, .autoenablesDefaultLighting])
+            SceneView(scene: scene, options: [.allowsCameraControl, .autoenablesDefaultLighting])
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else { plan }
     }
@@ -718,6 +721,14 @@ struct DoorInspector: View {
         sill = String(opening.sillHeight)
         hinge = opening.hinge ?? .start; swing = opening.swing ?? .left
     }
+}
+
+/// Keep the scene and its camera node while replacing model-derived content.
+/// Actual orbit preservation requires verification with SceneView on Apple OSes.
+private func updateSceneGeometry(_ scene: SCNScene, project: Project) {
+    let updated = makeScene(project: project)
+    for node in scene.rootNode.childNodes where node.camera == nil { node.removeFromParentNode() }
+    for node in updated.rootNode.childNodes where node.camera == nil { scene.rootNode.addChildNode(node) }
 }
 
 private func makeScene(project: Project) -> SCNScene {

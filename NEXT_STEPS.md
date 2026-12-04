@@ -52,7 +52,7 @@ User preferences: continue work without asking routine implementation questions;
 ## Priority 1 — finish the first usable vertical slice
 
 - [ ] Replace the one-draft/export workflow with a safe document lifecycle: explicit document identity, save/reopen, multi-document handling, conflict/error recovery and sharing. Keep version migration tested.
-- [ ] Preserve the 3D camera when the scene updates, validate SceneKit geometry and picking, and keep 2D/3D in sync without losing edits.
+- [ ] Verify the retained-scene 3D camera behavior on Apple platforms, validate SceneKit geometry and picking, and keep 2D/3D in sync without losing edits.
 - [ ] Evolve the initial shared floating-surface styling and orientation-aware tool rail and inspector toward the SmartBAU web and Bau-Scan designs; see `docs/RESPONSIVE_REFERENCE.md` for current-source evidence and the cloud-browser limitation. verify Liquid Glass/fallback and reduced transparency on supported Apple OS versions. Make iPhone controls compact and accessible, iPad inspector/Apple Pencil drawing practical, and Mac sidebar/inspector, pointer and shortcuts natural. Ensure inspector fields and toolbars fit small screens and accessibility sizes.
 - [ ] Improve wall joins, wall and opening selection, precise editing, snapping feedback, and input cancellation. Editable inspector fields now avoid fixed decimal rounding; verify input, display and no-op edits on Apple devices. Verify door swing and window sill in both views.
 - [ ] Extend the initial scaled vector PDF beyond schematic walls, openings and furniture with dimensions, annotations and configurable sheets; verify actual-size printing and the Apple export workflow. Preserve camera and active view during routine edits.

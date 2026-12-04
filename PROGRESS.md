@@ -16,6 +16,7 @@ Reviewed 2026-12-04; recheck Git status and tests at the start of each session.
 
 - Editable wall, opening and furniture dimensions retain full numeric precision instead of rounding untouched values and use adaptive field grids; the furniture inspector includes an offset duplicate action without overlap checking; this UI change is syntax-parsed but requires Apple testing.
 - The numeric wall-split inspector is written and syntax-parsed; its existing core split behavior has focused Linux tests, but the control has not been run on Apple platforms.
+- The 3D view retains its scene and camera node while replacing model-derived geometry; orbit preservation and view switching are unverified.
 - SwiftUI, SceneKit and Apple app targets are **written, not compiled or run** here. Device layouts, Apple Pencil, accessibility, file pickers, 3D rendering and Xcode package integration remain unverified. Linux parsing is not an Apple build.
 
 ## Remaining
