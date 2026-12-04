@@ -481,6 +481,37 @@ final class ProjectTests: XCTestCase {
         XCTAssertFalse(text.contains("% detected centre-line room label"))
         XCTAssertTrue(text.contains("labels may be omitted"))
     }
+    func testUniqueWallHitProjectsAndRejectsJunctionTies() throws {
+        let first = Wall(start: .init(x: 0, y: 0), end: .init(x: 4, y: 0))
+        let second = Wall(start: .init(x: 4, y: 0), end: .init(x: 4, y: 3))
+        let hit = try XCTUnwrap(uniqueWallHit(at: .init(x: 2, y: 0.1), walls: [first, second], tolerance: 0.2))
+        XCTAssertEqual(hit.wallID, first.id)
+        XCTAssertEqual(hit.offset, 2, accuracy: 1e-8)
+        XCTAssertNil(uniqueWallHit(at: .init(x: 4, y: 0), walls: [first, second], tolerance: 0.2))
+        XCTAssertNil(uniqueWallHit(at: .init(x: 2, y: 1), walls: [first], tolerance: 0.2))
+        XCTAssertNil(uniqueWallHit(at: .init(x: 5, y: 0), walls: [first], tolerance: 2))
+        let distant = Wall(start: .init(x: 1_000_000, y: 1_000_000), end: .init(x: 1_000_003, y: 1_000_004))
+        let projected = try XCTUnwrap(uniqueWallHit(at: .init(x: 1_000_001.42, y: 1_000_002.06), walls: [distant], tolerance: 0.2))
+        XCTAssertEqual(projected.offset, 2.5, accuracy: 1e-8)
+        XCTAssertEqual(projected.distance, 0.1, accuracy: 1e-8)
+    }
+    func testExplicitOpeningPlacementIsValidatedReplayableAndUndoable() throws {
+        var history = ProjectHistory()
+        let wall = Wall(start: .init(x: 0, y: 0), end: .init(x: 4, y: 0))
+        try history.perform(.insertWall(wall))
+        let proposal = Operation.placeOpening(wallID: wall.id, kind: .door, offset: 1)
+        let replay = try JSONDecoder().decode(Operation.self, from: JSONEncoder().encode(proposal))
+        let before = history.project
+        try history.perform(replay)
+        let opening = try XCTUnwrap(history.project.walls[0].openings.first)
+        XCTAssertEqual(opening.offset, 1, accuracy: 1e-8)
+        let after = history.project
+        XCTAssertThrowsError(try history.perform(.placeOpening(wallID: wall.id, kind: .window, offset: 1)))
+        XCTAssertThrowsError(try history.perform(.placeOpening(wallID: wall.id, kind: .door, offset: 0.1)))
+        XCTAssertEqual(history.project, after)
+        history.undo(); XCTAssertEqual(history.project, before)
+        history.redo(); XCTAssertEqual(history.project, after)
+    }
     func testPlanDXFContainsMetreUnitsAndHostedOpeningLayers() throws {
         let project = try TwoRoomHouseExample.make()
         let data = try PlanDXF.export(project: project, levelID: Level.groundID)

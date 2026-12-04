@@ -48,3 +48,5 @@ IFC STEP strings must preserve supplementary Unicode scalars using X4 rather tha
 `PlanViewport.fit` computes nonpersistent screen pan and zoom using the active level’s wall extents and furniture footprints. Preserve fixed model coordinates, report when minimum zoom cannot fit, and test far-away/oversized plans.
 
 Endpoint snapping takes precedence over optional grid and Ortho, including an exact match; use `endpointSnapCandidate` to distinguish a match from no candidate.
+
+Direct door/window placement uses `uniqueWallHit` and `Operation.placeOpening`. Reject ambiguous junction ties and invalid placement through the validated operation; do not silently pick a wall. Test hit projection, replay, overlap and undo before changing this path. Apple gesture behavior is unverified.

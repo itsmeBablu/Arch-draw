@@ -57,9 +57,9 @@ struct EditorView: View {
     @State private var draftSnapLabel = "Endpoint"
     private var scale: CGFloat { 60 * zoom }
     private enum PlanTool: String, CaseIterable {
-        case select = "Select", draw = "Wall", pan = "Pan", furnish = "Furnish"
+        case select = "Select", draw = "Wall", door = "Door", window = "Window", pan = "Pan", furnish = "Furnish"
         var symbol: String {
-            switch self { case .select: return "cursorarrow"; case .draw: return "pencil.line"; case .pan: return "hand.draw"; case .furnish: return "sofa" }
+            switch self { case .select: return "cursorarrow"; case .draw: return "pencil.line"; case .door: return "door.left.hand.open"; case .window: return "window.vertical.closed"; case .pan: return "hand.draw"; case .furnish: return "sofa" }
         }
     }
     private enum PendingAction { case new, open, sample, twoRoomSample }
@@ -359,7 +359,7 @@ struct EditorView: View {
         } else if let room = selectedRoom {
             RoomInspector(room: room, levelID: activeLevelID, store: store).id(room.wallIDs.map(\.uuidString).joined())
         } else {
-            Text(show3D ? "Drag to orbit • Pinch or scroll to zoom" : (tool == .draw ? "Draw a wall with touch or Apple Pencil • Endpoints snap nearby" : tool == .select ? "Tap to select • Drag furniture to move it" : tool == .furnish ? "Tap to place furniture" : "Drag to move • Pinch to zoom"))
+            Text(show3D ? "Drag to orbit • Pinch or scroll to zoom" : (tool == .draw ? "Draw a wall with touch or Apple Pencil • Endpoints snap nearby" : tool == .select ? "Tap to select • Drag furniture to move it" : tool == .furnish ? "Tap to place furniture" : tool == .door || tool == .window ? "Tap a wall to place an opening" : "Drag to move • Pinch to zoom"))
                 .font(.caption).foregroundStyle(.secondary).padding(10)
         }
     }
@@ -455,7 +455,7 @@ struct EditorView: View {
             .onChange(of: geo.size) { _, value in canvasSize = value }
             .accessibilityLabel("Floor plan canvas")
             .accessibilityHint("Use the drawing tools and properties controls to edit the plan.")
-            .gesture(DragGesture(minimumDistance: (tool == .select || tool == .furnish) ? 0 : 3).onChanged { value in
+            .gesture(DragGesture(minimumDistance: (tool == .select || tool == .furnish || tool == .door || tool == .window) ? 0 : 3).onChanged { value in
                 switch tool {
                 case .draw:
                     let start = snap(point(value.startLocation, origin))
@@ -477,7 +477,7 @@ struct EditorView: View {
                         draggedFurnitureID = (store.project.furniture ?? []).reversed().first(where: { $0.levelID == activeLevelID && contains(p, polygon: furnitureCorners($0)) })?.id
                     }
                     if draggedFurnitureID != nil { dragOffset = value.translation }
-                case .furnish: break
+                case .furnish, .door, .window: break
                 }
             }.onEnded { value in
                 switch tool {
@@ -499,6 +499,16 @@ struct EditorView: View {
                         selectedRoomWallIDs = store.selectedID == nil ? (store.project.detectedRooms(on: activeLevelID).first(where: { contains(p, polygon: $0.boundary) })?.wallIDs ?? []) : []
                     }
                     draggedFurnitureID = nil; dragOffset = .zero
+                case .door, .window:
+                    guard hypot(value.translation.width, value.translation.height) < 12 else { return }
+                    let tap = point(value.location, origin)
+                    guard let hit = uniqueWallHit(at: tap, walls: store.project.walls(on: activeLevelID), tolerance: Double(18 / scale)) else {
+                        store.message = "Tap a single wall away from a junction to place an opening."; return
+                    }
+                    let kind: OpeningKind = tool == .door ? .door : .window
+                    if store.perform(.placeOpening(wallID: hit.wallID, kind: kind, offset: hit.offset)) {
+                        store.selectedID = hit.wallID; selectedFurnitureID = nil; selectedRoomWallIDs = []; tool = .select
+                    }
                 case .furnish:
                     let item = Furniture.make(furnitureKind, at: point(value.location, origin), levelID: activeLevelID)
                     store.perform(.addFurniture(item)); selectedFurnitureID = item.id; store.selectedID = nil; selectedRoomWallIDs = []; tool = .select
