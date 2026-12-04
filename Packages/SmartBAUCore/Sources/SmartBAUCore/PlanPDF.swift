@@ -33,10 +33,10 @@ public enum PlanPDF {
         func y(_ value: Double) -> Double { pageHeight - topSpace - (value - minY) * pointsPerMetre }
         // Helvetica with WinAnsiEncoding supports ASCII and Latin-1 printable
         // characters. Disclose replacement or shortening of other names.
-        func sheetName(_ name: String) -> (String, Bool) {
+        func sheetName(_ name: String, limit: Int = 55) -> (String, Bool) {
             let scalars = Array(name.unicodeScalars)
             // Even wide Helvetica characters must fit the available header width.
-            let clipped = scalars.prefix(55)
+            let clipped = scalars.prefix(limit)
             var changed = scalars.count > clipped.count
             var result = ""
             for scalar in clipped {
@@ -53,12 +53,46 @@ public enum PlanPDF {
             return (result, changed)
         }
         let projectName = sheetName(project.name), levelName = sheetName(level.name)
+        let detectedRooms = project.detectedRooms(on: levelID)
+        var roomLabels: [(text: String, area: String, nameX: Double, areaX: Double, y: Double)] = []
+        var changedRoomName = false, omittedRoomLabel = false
+        func pointInPolygon(_ point: PlanPoint, _ polygon: [PlanPoint]) -> Bool {
+            guard polygon.count >= 3 else { return false }
+            var inside = false, previous = polygon.count - 1
+            for i in polygon.indices {
+                let a = polygon[i], b = polygon[previous]
+                if (a.y > point.y) != (b.y > point.y) && point.x < (b.x-a.x) * (point.y-a.y) / (b.y-a.y) + a.x { inside.toggle() }
+                previous = i
+            }
+            return inside
+        }
+        for room in detectedRooms {
+            let raw = (project.roomLabels ?? []).first { $0.levelID == levelID && Set($0.wallIDs) == Set(room.wallIDs) }?.name ?? "Room"
+            let name = sheetName(raw, limit: 24)
+            changedRoomName = changedRoomName || name.1
+            let centreX = x(room.labelPosition.x), centreY = y(room.labelPosition.y)
+            // Approximate text bounds conservatively; omit rather than run off the page.
+            let width = max(120.0, Double(min(raw.unicodeScalars.count, 24) + (raw.unicodeScalars.count > 24 ? 3 : 0)) * 8)
+            guard pointInPolygon(room.labelPosition, room.boundary), width <= pageWidth - 2 * margin,
+                  centreY - 12 >= margin, centreY + 8 <= pageHeight - topSpace else {
+                omittedRoomLabel = true; continue
+            }
+            let area = String(format: "%.2f m2 centre-line", locale: Locale(identifier: "en_US_POSIX"), room.area)
+            // Approximate centring for Helvetica, while reserving conservative
+            // page bounds for even the widest printable characters.
+            let nameCount = min(raw.unicodeScalars.count, 24) + (raw.unicodeScalars.count > 24 ? 3 : 0)
+            let nameWidth = Double(nameCount) * 8, areaWidth = Double(area.count) * 7
+            let nameX = max(margin, min(centreX - Double(nameCount) * 2, pageWidth - margin - nameWidth))
+            let areaX = max(margin, min(centreX - Double(area.count) * 1.75, pageWidth - margin - areaWidth))
+            roomLabels.append((name.0, area, nameX, areaX, centreY))
+        }
         var commands = "0 0 0 RG 0 0 0 rg\nBT /F1 13 Tf 36 566 Td (Project: \(projectName.0)) Tj ET\n"
         commands += "BT /F1 11 Tf 36 550 Td (Floor plan: \(levelName.0)) Tj ET\n"
         commands += "BT /F1 9 Tf 36 537 Td (A4 landscape - 1:100 - print at actual size) Tj ET\n"
         commands += "BT /F1 8 Tf 36 526 Td (Schematic: walls, door swings, windows and furniture; D = door, W = window) Tj ET\n"
-        if projectName.1 || levelName.1 {
-            commands += "BT /F1 8 Tf 36 514 Td (Names shortened or unsupported characters replaced with ?) Tj ET\n"
+        commands += "BT /F1 8 Tf 36 514 Td (Room areas use centre-lines; unsupported faces may be omitted) Tj ET\n"
+        if projectName.1 || levelName.1 || changedRoomName || omittedRoomLabel {
+            commands += "BT /F1 8 Tf 36 504 Td (Names shortened or unsupported characters replaced; labels may be omitted) Tj ET\n"
         }
         for wall in walls {
             let dx = (wall.end.x - wall.start.x) / wall.length
@@ -97,6 +131,10 @@ public enum PlanPDF {
             commands += "% schematic furniture footprint\n0.6 w \(number(x(first.x))) \(number(y(first.y))) m "
             for corner in corners.dropFirst() { commands += "\(number(x(corner.x))) \(number(y(corner.y))) l " }
             commands += "h S\n"
+        }
+        for label in roomLabels {
+            commands += "% detected centre-line room label\nBT /F1 8 Tf \(number(label.nameX)) \(number(label.y)) Td (\(label.text)) Tj ET\n"
+            commands += "BT /F1 7 Tf \(number(label.areaX)) \(number(label.y - 10)) Td (\(label.area)) Tj ET\n"
         }
         // Five one-metre intervals give a 50 mm print calibration at 1:100.
         // Keep the bar in the bottom margin, outside the permitted plan bounds.

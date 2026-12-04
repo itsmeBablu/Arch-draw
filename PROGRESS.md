@@ -2,6 +2,11 @@
 
 Reviewed 2026-12-04. The user requested autonomous continued development; recheck Git status and tests when resuming. The next ten actions and a copyable prompt are in `NEXT_STEPS.md`.
 
+## 2026-12-04 — PDF room labels
+
+- The fixed-scale PDF includes detected room names and centre-line areas, with a coverage warning and a disclosure when a label is omitted or text is changed. Concave faces whose centroids lie outside the room have their label omitted; label-to-geometry collision avoidance is not implemented. `swift test` passed 89 tests on Linux (Swift 6.0.3).
+- Poppler opened the two-room PDF, extracted both names and areas and rendered the result. `previews/two-room-pdf-render.png` is a PDF rendering, not an Apple app screenshot; Fontconfig reported unwritable cache directories. Printing and Apple UI remain unverified.
+
 ## 2026-12-04 — PDF door swing geometry
 
 - The fixed-scale PDF draws a 24-segment 90° door swing and a leaf matching the model hinge/swing; fit checks include the rendered arc vertices. Tests cover orientations and rejection when the swing exceeds the sheet. `swift test` passed 87 tests on Linux (Swift 6.0.3).
@@ -14,7 +19,7 @@ Reviewed 2026-12-04. The user requested autonomous continued development; rechec
 
 ## Done and verified
 
-- Foundation-only core, model validation, history, migrations, save/load, editing operations, geometry and synthetic scan review: 87 Swift tests pass on Linux with Swift 6.0.3. See `NEXT_STEPS.md` for limits.
+- Foundation-only core, model validation, history, migrations, save/load, editing operations, geometry and synthetic scan review: 89 Swift tests pass on Linux with Swift 6.0.3. See `NEXT_STEPS.md` for limits.
 - Separate core/UI packages build on Linux, although conditional SwiftUI content is excluded. PDF, DXF and experimental IFC outputs have had limited independent-reader checks as documented in the README; ezdxf verified a rotated furniture footprint and Poppler opened the furniture-bearing PDF; IfcOpenShell checked nominal wall dimensions on the two-room example and a supplementary-Unicode project name.
 - Optional 10 cm grid snapping is core-tested and the control is written but not Apple-tested. Endpoint snapping takes precedence over grid and Ortho even when the pointer is exactly on an endpoint; the core is regression tested. A visual endpoint/grid marker during drawing is written but Apple interaction and accessibility remain unverified.
 - The active-level viewport fit calculation is tested for wall and furniture bounds and zoom limits; its menu is written but not Apple-tested.

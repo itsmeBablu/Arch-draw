@@ -431,6 +431,29 @@ final class ProjectTests: XCTestCase {
             }
         }
     }
+    func testPlanPDFIncludesDetectedRoomsWithAreaCaveat() throws {
+        let project = try TwoRoomHouseExample.make()
+        let text = try XCTUnwrap(String(data: PlanPDF.export(project: project, levelID: Level.groundID), encoding: .utf8))
+        XCTAssertEqual(text.components(separatedBy: "% detected centre-line room label").count - 1, 2)
+        XCTAssertTrue(text.contains("(Living) Tj"))
+        XCTAssertTrue(text.contains("(Bedroom) Tj"))
+        XCTAssertTrue(text.contains("(24.00 m2 centre-line) Tj"))
+        XCTAssertTrue(text.contains("unsupported faces may be omitted"))
+    }
+    func testPlanPDFDisclosesRoomNameReplacementAndOmittedLabel() throws {
+        var project = try StudioHouseExample.make()
+        project.roomLabels?[0].name = "Sofa 🏠"
+        let renamed = try XCTUnwrap(String(data: PlanPDF.export(project: project, levelID: Level.groundID), encoding: .utf8))
+        XCTAssertTrue(renamed.contains("(Sofa ?) Tj"))
+        XCTAssertTrue(renamed.contains("unsupported characters replaced"))
+        // This U-shaped room has its polygon centroid in the exterior notch.
+        var narrow = ProjectHistory()
+        let p = [PlanPoint(x: 0, y: 0), .init(x: 3, y: 0), .init(x: 3, y: 3), .init(x: 2, y: 3), .init(x: 2, y: 1), .init(x: 1, y: 1), .init(x: 1, y: 3), .init(x: 0, y: 3)]
+        try narrow.performBatch(p.indices.map { .addWall(p[$0], p[($0 + 1) % p.count]) })
+        let omitted = try XCTUnwrap(String(data: PlanPDF.export(project: narrow.project, levelID: Level.groundID), encoding: .utf8))
+        XCTAssertFalse(omitted.contains("% detected centre-line room label"))
+        XCTAssertTrue(omitted.contains("labels may be omitted"))
+    }
     func testPlanDXFContainsMetreUnitsAndHostedOpeningLayers() throws {
         let project = try TwoRoomHouseExample.make()
         let data = try PlanDXF.export(project: project, levelID: Level.groundID)
