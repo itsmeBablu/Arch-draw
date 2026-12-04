@@ -52,6 +52,7 @@ struct EditorView: View {
     @State private var confirmDiscard = false
     @State private var draftStart: CGPoint?
     @State private var draftEnd: CGPoint?
+    @State private var draftSnapPoint: CGPoint?
     private var scale: CGFloat { 60 * zoom }
     private enum PlanTool: String, CaseIterable {
         case select = "Select", draw = "Wall", pan = "Pan", furnish = "Furnish"
@@ -77,7 +78,10 @@ struct EditorView: View {
                 HStack {
                     Picker("Level", selection: $activeLevelID) {
                         ForEach(store.project.levels) { level in Text(level.name).tag(level.id) }
-                    }.onChange(of: activeLevelID) { _, _ in store.selectedID = nil; selectedRoomWallIDs = []; selectedFurnitureID = nil }
+                    }.onChange(of: activeLevelID) { _, _ in
+                        store.selectedID = nil; selectedRoomWallIDs = []; selectedFurnitureID = nil
+                        draftStart = nil; draftEnd = nil; draftSnapPoint = nil
+                    }
                     Menu {
                         Button("Add level") { levelName = "Level \(store.project.levels.count + 1)"; levelElevation = "3.0"; addingLevel = true }
                         if let level = store.project.levels.first(where: { $0.id == activeLevelID }), level.id != Level.groundID {
@@ -153,7 +157,10 @@ struct EditorView: View {
             }
             .navigationTitle(store.project.name)
             .tint(Color("AccentColor"))
-            .onChange(of: show3D) { _, visible in if visible { updateSceneGeometry(scene, project: store.project) } }
+            .onChange(of: show3D) { _, visible in
+                draftStart = nil; draftEnd = nil; draftSnapPoint = nil
+                if visible { updateSceneGeometry(scene, project: store.project) }
+            }
             .onChange(of: store.selectedID) { _, value in if value != nil { inspectorExpanded = true } }
             .onChange(of: selectedFurnitureID) { _, value in if value != nil { inspectorExpanded = true } }
             .onChange(of: selectedRoomWallIDs) { _, value in if !value.isEmpty { inspectorExpanded = true } }
@@ -329,7 +336,7 @@ struct EditorView: View {
     private var toolButtons: some View {
         ForEach(PlanTool.allCases, id: \.self) { item in
             ArchToolButton(item.rawValue, symbol: item.symbol, isSelected: tool == item, selectionColor: Color("Selection")) {
-                tool = item; draftStart = nil; draftEnd = nil
+                tool = item; draftStart = nil; draftEnd = nil; draftSnapPoint = nil
             }.disabled(show3D)
         }
     }
@@ -357,7 +364,7 @@ struct EditorView: View {
     }
     private func execute(_ action: PendingAction) {
         switch action {
-        case .new: store.replace(with: Project()); activeLevelID = Level.groundID; selectedRoomWallIDs = []; draftStart = nil; draftEnd = nil
+        case .new: store.replace(with: Project()); activeLevelID = Level.groundID; selectedRoomWallIDs = []; draftStart = nil; draftEnd = nil; draftSnapPoint = nil
         case .open: importKind = .project; importing = true
         case .sample, .twoRoomSample:
             do {
@@ -432,6 +439,12 @@ struct EditorView: View {
                     let metres = hypot(b.x - a.x, b.y - a.y) / scale
                     context.draw(Text(String(format: "%.2f m", Double(metres))).font(.caption.bold()).foregroundColor(.accentColor), at: CGPoint(x: (a.x+b.x)/2, y: (a.y+b.y)/2 - 18))
                 }
+                if let marker = draftSnapPoint {
+                    let circle = Path(ellipseIn: CGRect(x: marker.x - 6, y: marker.y - 6, width: 12, height: 12))
+                    context.fill(circle, with: .color(.accentColor))
+                    context.draw(Text("Endpoint").font(.caption2.weight(.semibold)).foregroundColor(.accentColor),
+                                 at: CGPoint(x: marker.x, y: marker.y - 17))
+                }
             }
             .background(Color.gray.opacity(0.05)).contentShape(Rectangle())
             .onAppear { canvasSize = geo.size }
@@ -441,8 +454,12 @@ struct EditorView: View {
             .gesture(DragGesture(minimumDistance: (tool == .select || tool == .furnish) ? 0 : 3).onChanged { value in
                 switch tool {
                 case .draw:
-                    draftStart = screen(snap(point(value.startLocation, origin)), origin)
-                    draftEnd = screen(snapEnd(point(value.location, origin), start: snap(point(value.startLocation, origin))), origin)
+                    let start = snap(point(value.startLocation, origin))
+                    let rawEnd = point(value.location, origin)
+                    draftStart = screen(start, origin)
+                    draftEnd = screen(snapEnd(rawEnd, start: start), origin)
+                    let candidate = snapping ? endpointSnapCandidate(rawEnd, walls: store.project.walls(on: activeLevelID), tolerance: Double(12 / scale)) : nil
+                    draftSnapPoint = candidate.map { screen($0, origin) }
                 case .pan:
                     pan = CGSize(width: panAtStart.width + value.translation.width, height: panAtStart.height + value.translation.height)
                 case .select:
@@ -458,7 +475,7 @@ struct EditorView: View {
                 case .draw:
                     let start = snap(point(value.startLocation, origin))
                     store.perform(.addWall(start, snapEnd(point(value.location, origin), start: start), levelID: activeLevelID))
-                    draftStart = nil; draftEnd = nil
+                    draftStart = nil; draftEnd = nil; draftSnapPoint = nil
                 case .select:
                     let p = point(value.startLocation, origin)
                     if let draggedID = draggedFurnitureID, var item = (store.project.furniture ?? []).first(where: { $0.id == draggedID }) {
