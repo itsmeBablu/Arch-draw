@@ -515,7 +515,8 @@ struct FurnitureInspector: View {
                 Button("Apply") {
                     guard let px = Double(x), let py = Double(y), let w = Double(width), let d = Double(depth), let a = Double(angle) else { store.message = "Enter numeric values using a decimal point."; return }
                     var updated = item
-                    updated.position = PlanPoint(x: px, y: py); updated.width = w; updated.depth = d; updated.rotation = a * .pi / 180
+                    updated.position = PlanPoint(x: px, y: py); updated.width = w; updated.depth = d
+                    if angle != String(item.rotation * 180 / .pi) { updated.rotation = a * .pi / 180 }
                     store.perform(.updateFurniture(updated))
                 }
                 Button("Delete", role: .destructive) { store.perform(.deleteFurniture(item.id)) }
@@ -526,8 +527,8 @@ struct FurnitureInspector: View {
         ArchLabeledField(label, text: value, maximumWidth: nil)
     }
     private func refresh() {
-        x = String(format: "%.2f", item.position.x); y = String(format: "%.2f", item.position.y)
-        width = String(format: "%.2f", item.width); depth = String(format: "%.2f", item.depth); angle = String(format: "%.1f", item.rotation * 180 / .pi)
+        x = String(item.position.x); y = String(item.position.y)
+        width = String(item.width); depth = String(item.depth); angle = String(item.rotation * 180 / .pi)
     }
 }
 
@@ -623,8 +624,8 @@ struct WallInspector: View {
     }
     private func field(_ title: String, text: Binding<String>) -> some View { ArchLabeledField(title, text: text) }
     private func refresh() {
-        length = String(format: "%.2f", wall.length); height = String(format: "%.2f", wall.height)
-        thickness = String(format: "%.2f", wall.thickness); splitDistance = String(format: "%.2f", wall.length / 2)
+        length = String(wall.length); height = String(wall.height)
+        thickness = String(wall.thickness); splitDistance = String(wall.length / 2)
     }
 }
 
@@ -668,10 +669,10 @@ struct DoorInspector: View {
         ArchLabeledField(title, text: text)
     }
     private func refresh() {
-        offset = String(format: "%.2f", opening.offset)
-        width = String(format: "%.2f", opening.width)
-        height = String(format: "%.2f", opening.height)
-        sill = String(format: "%.2f", opening.sillHeight)
+        offset = String(opening.offset)
+        width = String(opening.width)
+        height = String(opening.height)
+        sill = String(opening.sillHeight)
         hinge = opening.hinge ?? .start; swing = opening.swing ?? .left
     }
 }

@@ -54,7 +54,7 @@ User preferences: continue work without asking routine implementation questions;
 - [ ] Replace the one-draft/export workflow with a safe document lifecycle: explicit document identity, save/reopen, multi-document handling, conflict/error recovery and sharing. Keep version migration tested.
 - [ ] Preserve the 3D camera when the scene updates, validate SceneKit geometry and picking, and keep 2D/3D in sync without losing edits.
 - [ ] Make iPhone controls compact and accessible, iPad inspector/Apple Pencil drawing practical, and Mac sidebar/inspector, pointer and shortcuts natural. Ensure inspector fields and toolbars fit small screens and accessibility sizes.
-- [ ] Improve wall joins, wall and opening selection, precise editing, snapping feedback, and input cancellation. Verify door swing and window sill in both views.
+- [ ] Improve wall joins, wall and opening selection, precise editing, snapping feedback, and input cancellation. Editable inspector fields now avoid fixed decimal rounding; verify input, display and no-op edits on Apple devices. Verify door swing and window sill in both views.
 - [ ] Extend the initial scaled vector PDF beyond schematic walls/openings with dimensions, annotations, level/project names and configurable sheets; verify actual-size printing and the Apple export workflow. Preserve camera and active view during routine edits.
 - [ ] Create meaningful integration and regression tests around editing, serialization, undo/redo, recovery and examples. Ensure failed operations and proposals never partially mutate a project.
 
