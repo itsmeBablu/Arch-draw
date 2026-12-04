@@ -434,11 +434,23 @@ public func availableOpeningOffset(width: Double, in wall: Wall) -> Double? {
 
 // Snap only to existing endpoints; a screen-space tolerance is converted to metres by the caller.
 public func snappedEndpoint(_ point: PlanPoint, walls: [Wall], tolerance: Double) -> PlanPoint {
-    guard tolerance.isFinite, tolerance > 0 else { return point }
+    endpointSnapCandidate(point, walls: walls, tolerance: tolerance) ?? point
+}
+
+/// Returns a candidate even when the pointer already exactly equals the endpoint.
+public func endpointSnapCandidate(_ point: PlanPoint, walls: [Wall], tolerance: Double) -> PlanPoint? {
+    guard tolerance.isFinite, tolerance > 0 else { return nil }
     let candidates = walls.flatMap { [$0.start, $0.end] }
     guard let nearest = candidates.min(by: { point.distance(to: $0) < point.distance(to: $1) }),
-          point.distance(to: nearest) <= tolerance else { return point }
+          point.distance(to: nearest) <= tolerance else { return nil }
     return nearest
+}
+
+/// An endpoint snap takes precedence over an orthogonal alignment.
+public func drawingEndpoint(_ point: PlanPoint, from start: PlanPoint, walls: [Wall], tolerance: Double,
+                            snapping: Bool, orthogonal: Bool) -> PlanPoint {
+    if snapping, let candidate = endpointSnapCandidate(point, walls: walls, tolerance: tolerance) { return candidate }
+    return orthogonal ? orthogonalSnap(point, from: start, tolerance: tolerance) : point
 }
 
 /// Align a point horizontally or vertically when close to either axis.

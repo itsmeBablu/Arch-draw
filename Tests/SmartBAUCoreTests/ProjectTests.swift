@@ -7,6 +7,14 @@ import Glibc
 #endif
 
 final class ProjectTests: XCTestCase {
+    func testExactEndpointSnapTakesPrecedenceOverOrtho() {
+        let endpoint = PlanPoint(x: 4, y: 0.05)
+        let existing = Wall(start: .init(x: 4, y: 2), end: endpoint)
+        let start = PlanPoint(x: 0, y: 0)
+        XCTAssertEqual(endpointSnapCandidate(endpoint, walls: [existing], tolerance: 0.1), endpoint)
+        XCTAssertEqual(drawingEndpoint(endpoint, from: start, walls: [existing], tolerance: 0.1, snapping: true, orthogonal: true), endpoint)
+        XCTAssertEqual(drawingEndpoint(endpoint, from: start, walls: [existing], tolerance: 0.1, snapping: false, orthogonal: true), PlanPoint(x: 4, y: 0))
+    }
     func testViewportFitsWallsAndFurnitureWithoutChangingProject() throws {
         var project = Project()
         try Operation.addWall(.init(x: 0, y: 0), .init(x: 4, y: 0)).apply(to: &project)

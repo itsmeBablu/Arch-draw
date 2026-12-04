@@ -514,9 +514,8 @@ struct EditorView: View {
     }
     private func snap(_ p: PlanPoint) -> PlanPoint { snapping ? snappedEndpoint(p, walls: store.project.walls(on: activeLevelID), tolerance: Double(12 / scale)) : p }
     private func snapEnd(_ point: PlanPoint, start: PlanPoint) -> PlanPoint {
-        let endpoint = snap(point)
-        if endpoint != point { return endpoint }
-        return orthogonal ? orthogonalSnap(point, from: start, tolerance: Double(12 / scale)) : point
+        drawingEndpoint(point, from: start, walls: store.project.walls(on: activeLevelID),
+                        tolerance: Double(12 / scale), snapping: snapping, orthogonal: orthogonal)
     }
     private func screen(_ p: PlanPoint, _ origin: CGPoint) -> CGPoint { CGPoint(x: origin.x + p.x * scale, y: origin.y + p.y * scale) }
     private func point(_ p: CGPoint, _ origin: CGPoint) -> PlanPoint { PlanPoint(x: (p.x-origin.x)/scale, y: (p.y-origin.y)/scale) }

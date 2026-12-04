@@ -46,3 +46,5 @@ IFC STEP strings must preserve supplementary Unicode scalars using X4 rather tha
 `WallGeometry.segments(for:)` derives rectangular 3D wall pieces from a validated wall, including opening sills and headers. Preserve model units and opening cutouts; it does not trim wall joins or model frames.
 
 `PlanViewport.fit` computes nonpersistent screen pan and zoom using the active level’s wall extents and furniture footprints. Preserve fixed model coordinates, report when minimum zoom cannot fit, and test far-away/oversized plans.
+
+Endpoint snapping takes precedence over Ortho, including an exact match; use `endpointSnapCandidate` to distinguish a match from no candidate.
