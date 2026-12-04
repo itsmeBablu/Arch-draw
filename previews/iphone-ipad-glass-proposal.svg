@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="900" viewBox="0 0 1400 900">
+<rect width="1400" height="900" fill="#e9eef0"/>
+<text x="45" y="46" fill="#25333d" font-family="sans-serif" font-size="24" font-weight="bold">SmartBAU Arch — iPhone &amp; iPad design proposal</text>
+<text x="45" y="73" fill="#536772" font-family="sans-serif" font-size="15">Illustration only • not screenshots • actual Apple layout and behavior are unverified</text>
+<defs><pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M24 0H0V24" fill="none" stroke="#dce4e5"/></pattern></defs>
+<!-- iPhone concept -->
+<rect x="55" y="110" width="320" height="720" rx="42" fill="#202b32"/>
+<rect x="64" y="119" width="302" height="702" rx="34" fill="#fafcfc"/>
+<rect x="76" y="139" width="278" height="50" rx="17" fill="#f1f3f4" stroke="#d8e0e2"/>
+<text x="91" y="169" font-family="sans-serif" font-size="16" font-weight="bold" fill="#233139">Untitled Project</text>
+<text x="299" y="169" font-family="sans-serif" font-size="13" fill="#233139">2D ▾</text>
+<text x="83" y="215" font-family="sans-serif" font-size="13" fill="#5d6e76">Ground floor ▾</text>
+<rect x="76" y="230" width="278" height="48" rx="16" fill="#fff" fill-opacity="0.85" stroke="#d8e0e2"/>
+<text x="91" y="260" font-family="sans-serif" font-size="13" fill="#35464d">Snap  ●   Ortho  ●       −   ◎   ＋</text>
+<rect x="76" y="290" width="278" height="320" fill="url(#grid)"/>
+<path d="M126 355 H299 V520 H126 Z" fill="#deefeb" fill-opacity=".8" stroke="#273e48" stroke-width="8"/>
+<path d="M177 520 H226" stroke="#facc15" stroke-width="9"/><text x="154" y="445" font-family="sans-serif" font-size="12" fill="#394b52">Room · centre-line area</text>
+<rect x="76" y="620" width="278" height="95" rx="16" fill="#fff" stroke="#d8e0e2"/><text x="90" y="648" font-family="sans-serif" font-size="14" font-weight="bold" fill="#25333d">Properties</text><text x="302" y="648" font-family="sans-serif" font-size="14" fill="#25333d">⌄  ×</text><text x="90" y="680" font-family="sans-serif" font-size="12" fill="#60717a">Wall · length · height · thickness</text>
+<rect x="76" y="728" width="278" height="65" rx="20" fill="#fff" stroke="#d8e0e2"/><rect x="84" y="738" width="57" height="44" rx="12" fill="#facc15"/><text x="96" y="766" font-family="sans-serif" font-size="12" fill="#222">Wall</text><text x="153" y="766" font-family="sans-serif" font-size="12" fill="#26333e">Select</text><text x="215" y="766" font-family="sans-serif" font-size="12" fill="#26333e">Pan</text><text x="263" y="766" font-family="sans-serif" font-size="12" fill="#26333e">Furnish</text>
+<text x="158" y="865" font-family="sans-serif" font-size="17" font-weight="bold" fill="#25333d">iPhone · portrait</text>
+<!-- iPad concept -->
+<rect x="430" y="165" width="900" height="580" rx="34" fill="#202b32"/><rect x="440" y="175" width="880" height="560" rx="25" fill="#f9fbfb"/>
+<rect x="456" y="192" width="848" height="52" rx="17" fill="#fff" stroke="#d8e0e2"/><text x="476" y="224" font-family="sans-serif" font-size="17" font-weight="bold" fill="#25333d">Untitled Project</text><text x="1140" y="224" font-family="sans-serif" font-size="13" fill="#35464d">2D  |  3D</text>
+<rect x="456" y="257" width="848" height="452" fill="url(#grid)"/>
+<rect x="470" y="275" width="91" height="230" rx="19" fill="#fff" stroke="#d8e0e2"/><rect x="478" y="284" width="75" height="44" rx="12" fill="#facc15"/><text x="499" y="312" font-family="sans-serif" font-size="13" fill="#222">Wall</text><text x="492" y="360" font-family="sans-serif" font-size="13" fill="#25333d">Select</text><text x="500" y="413" font-family="sans-serif" font-size="13" fill="#25333d">Pan</text><text x="485" y="467" font-family="sans-serif" font-size="13" fill="#25333d">Furnish</text>
+<path d="M635 350 H980 V598 H635 Z M810 350 V598" fill="#deefeb" fill-opacity=".8" stroke="#273e48" stroke-width="9"/><path d="M706 598 H760 M810 440 V485" stroke="#facc15" stroke-width="10"/>
+<rect x="1030" y="275" width="258" height="310" rx="19" fill="#fff" stroke="#d8e0e2"/><text x="1050" y="308" font-family="sans-serif" font-size="16" font-weight="bold" fill="#25333d">Wall properties</text><text x="1050" y="344" font-family="sans-serif" font-size="12" fill="#667881">Length           Height</text><rect x="1050" y="355" width="98" height="40" rx="9" fill="#f0f3f4"/><rect x="1160" y="355" width="98" height="40" rx="9" fill="#f0f3f4"/><text x="1062" y="380" font-family="sans-serif" font-size="12" fill="#25333d">4.00 m</text><text x="1172" y="380" font-family="sans-serif" font-size="12" fill="#25333d">3.00 m</text><rect x="1050" y="425" width="208" height="42" rx="10" fill="#facc15"/><text x="1133" y="452" font-family="sans-serif" font-size="13" font-weight="bold" fill="#25333d">Apply</text>
+<text x="803" y="786" font-family="sans-serif" font-size="17" font-weight="bold" fill="#25333d">iPad · landscape</text>
+</svg>
