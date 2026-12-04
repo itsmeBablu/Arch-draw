@@ -6,7 +6,7 @@ Reviewed 2026-12-04; recheck Git status and tests at the start of each session.
 
 - Foundation-only core, model validation, history, migrations, save/load, editing operations, geometry and synthetic scan review: 73 Swift tests pass on Linux with Swift 6.0.3. See `NEXT_STEPS.md` for limits.
 - Separate core/UI packages build on Linux, although conditional SwiftUI content is excluded. PDF, DXF and experimental IFC outputs have had limited independent-reader checks as documented in the README.
-- A compact Codable wall-thickness intent can be validated and previewed, then applied as one undoable edit only against the unchanged base project. A room-scoped wall query rejects labels that no longer match a detected face. No provider, language model, review UI or automatic approval is included.
+- Compact Codable wall-thickness and explicitly located room-door intents can be validated and previewed, then applied as one undoable edit only against the unchanged base project. A room-scoped wall query rejects labels that no longer match a detected face. No provider, language model, review UI or automatic approval is included.
 - Reference inspection, [port map](docs/PORT_MAP.md), [architecture](docs/ARCHITECTURE.md), [roadmap](ROADMAP.md), [decisions](DECISIONS.md) and [blockers](BLOCKERS.md) are recorded.
 
 ## Written, not compiled

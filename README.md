@@ -89,7 +89,7 @@ SwiftUI Canvas supplies the 2D drawing surface and the editor uses SwiftUI gestu
 
 ## Verification and remaining architecture
 
-On Linux with Swift 6.0.3, `swift test` passed 74 tests covering wall and opening validation, persistence, snapping, simple room areas, command replay, undo/redo and a synthetic Bau-Scan plan preview. These tests do not compile SwiftUI, SceneKit or either Apple app target. Xcode 15 or newer is required to build those targets and verify device behavior.
+On Linux with Swift 6.0.3, `swift test` passed 75 tests covering wall and opening validation, persistence, snapping, simple room areas, command replay, undo/redo and a synthetic Bau-Scan plan preview. These tests do not compile SwiftUI, SceneKit or either Apple app target. Xcode 15 or newer is required to build those targets and verify device behavior.
 
 The separate `Packages/SmartBAUCore` package groups model, geometry, codec, operations, history, and a summary query. `Packages/SmartBAUUI` provides reusable SwiftUI controls. Both Xcode app targets link these local packages; rendering and app state depend on the core, while the core has no Apple UI dependency. The root package is a test workspace for the two local packages. SceneKit renders the same walls and openings read by Canvas. Canvas is a system drawing abstraction, not a promise of direct Metal control; SceneKit uses Apple's graphics stack. Performance and the longer-term 3D framework choice require profiling on target hardware.
 

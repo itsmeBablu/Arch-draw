@@ -7,6 +7,24 @@ import Glibc
 #endif
 
 final class ProjectTests: XCTestCase {
+    func testRoomDoorProposalRequiresBoundaryAndFitsHost() throws {
+        let project = try StudioHouseExample.make()
+        let label = try XCTUnwrap(project.roomLabels?.first)
+        let wall = try XCTUnwrap(project.walls.first(where: { $0.openings.isEmpty }))
+        let openingID = UUID()
+        let intent = ProjectIntent.addRoomDoor(roomLabelID: label.id, wallID: wall.id, openingID: openingID, offset: 2, width: 0.9, height: 2.1)
+        let proposal = try ProjectProposal(intent: intent, project: project)
+        var history = ProjectHistory(project: project)
+        try proposal.apply(to: &history)
+        let opening = try XCTUnwrap(history.project.walls.first(where: { $0.id == wall.id })?.openings.first)
+        XCTAssertEqual(opening.id, openingID)
+        XCTAssertEqual(opening.width, 0.9, accuracy: 1e-10)
+        history.undo(); XCTAssertEqual(history.project, project)
+        let tooWide = ProjectIntent.addRoomDoor(roomLabelID: label.id, wallID: wall.id, openingID: UUID(), offset: 2, width: 100, height: 2.1)
+        XCTAssertThrowsError(try ProjectProposal(intent: tooWide, project: project))
+        let wrongWall = ProjectIntent.addRoomDoor(roomLabelID: label.id, wallID: UUID(), openingID: UUID(), offset: 2, width: 0.9, height: 2.1)
+        XCTAssertThrowsError(try ProjectProposal(intent: wrongWall, project: project))
+    }
     func testRoomWallQueryRejectsStaleOrMissingRoom() throws {
         var project = try StudioHouseExample.make()
         let label = try XCTUnwrap(project.roomLabels?.first)

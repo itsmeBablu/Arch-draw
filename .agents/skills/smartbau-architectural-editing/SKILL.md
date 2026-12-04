@@ -37,6 +37,6 @@ The model's reserved ground-level UUID is shared by all projects, so IFC uses th
 
 History retains at most 100 undo snapshots by default (configurable for core clients); preserve transactional failure and redo invalidation semantics. The cap bounds snapshot count, not memory per snapshot; profile large projects.
 
-`ProjectProposal` is an explicit-ID, validated preview for one wall-thickness intent. Applying requires caller approval and an unchanged base project; do not infer targets or treat this as a complete AI interface.
+`ProjectProposal` is an explicit-ID, validated preview for wall-thickness and room-door intents. Applying requires caller approval and an unchanged base project; do not infer targets or treat this as a complete AI interface.
 
 Room-scoped wall queries resolve a saved room label only when its wall IDs still match exactly one currently detected face; never infer a stale boundary.

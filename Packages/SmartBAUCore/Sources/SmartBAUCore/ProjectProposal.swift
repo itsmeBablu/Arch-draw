@@ -4,6 +4,8 @@ import Foundation
 /// does not infer a wall from ambiguous natural language or contact a service.
 public enum ProjectIntent: Codable {
     case setWallThickness(wallID: UUID, metres: Double)
+    /// The caller selects the room, boundary wall and centre offset explicitly.
+    case addRoomDoor(roomLabelID: UUID, wallID: UUID, openingID: UUID, offset: Double, width: Double, height: Double)
 }
 
 /// Reviewable deterministic changes tied to the exact project used for preview.
@@ -22,6 +24,12 @@ public struct ProjectProposal {
                 throw ProjectError.invalid("Wall no longer exists.")
             }
             operations = [.updateWall(wallID, length: wall.length, height: wall.height, thickness: metres)]
+        case let .addRoomDoor(roomLabelID, wallID, openingID, offset, width, height):
+            let walls = try ProjectTools.walls(forRoomLabelID: roomLabelID, in: project)
+            guard walls.contains(where: { $0.id == wallID }) else {
+                throw ProjectError.invalid("The chosen wall is not a boundary of this room.")
+            }
+            operations = [.insertOpeningRecord(wallID: wallID, opening: Opening(id: openingID, kind: .door, offset: offset, width: width, height: height))]
         }
         self.intent = intent
         self.operations = operations
