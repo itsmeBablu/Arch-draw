@@ -332,7 +332,7 @@ struct EditorView: View {
         if let wall = store.selectedWall {
             WallInspector(wall: wall, store: store).id(wall.id)
         } else if let item = selectedFurniture {
-            FurnitureInspector(item: item, store: store).id(item.id)
+            FurnitureInspector(item: item, store: store) { selectedFurnitureID = $0 }.id(item.id)
         } else if let room = selectedRoom {
             RoomInspector(room: room, levelID: activeLevelID, store: store).id(room.wallIDs.map(\.uuidString).joined())
         } else {
@@ -543,6 +543,7 @@ private struct ScanProposalCanvas: View {
 struct FurnitureInspector: View {
     let item: Furniture
     @ObservedObject var store: ProjectStore
+    let onDuplicate: (UUID) -> Void
     @State private var x = "", y = "", width = "", depth = "", angle = ""
     var body: some View {
         VStack(alignment: .leading) {
@@ -562,7 +563,7 @@ struct FurnitureInspector: View {
                     var copy = item
                     copy.id = UUID()
                     copy.position.x += item.width + 0.25
-                    store.perform(.addFurniture(copy))
+                    if store.perform(.addFurniture(copy)) { onDuplicate(copy.id) }
                 }
                 Button("Delete", role: .destructive) { store.perform(.deleteFurniture(item.id)) }
             }

@@ -109,13 +109,14 @@ struct IFCPreviewDocument: FileDocument {
     var selectedWall: Wall? { project.walls.first { $0.id == selectedID } }
     var canUndo: Bool { history.canUndo }
     var canRedo: Bool { history.canRedo }
-    func perform(_ operation: Operation) {
+    @discardableResult func perform(_ operation: Operation) -> Bool {
         do {
             try history.perform(operation)
             project = history.project
             persistDraft()
             if let selectedID, !project.walls.contains(where: { $0.id == selectedID }) { self.selectedID = nil }
-        } catch { message = error.localizedDescription }
+            return true
+        } catch { message = error.localizedDescription; return false }
     }
     func applyScan(_ proposal: BauScanPlanProposal) {
         do {
