@@ -17,3 +17,5 @@
 - **Direct opening tools require a unique wall hit.** Reason: do not silently select a host at an exactly ambiguous junction. Explicit placements use the existing validated opening-record operation and preserve the generated ID in the command.
 
 - **Opening selection uses the hosted span and a unique wall hit.** Reason: allow direct editing while avoiding ambiguous junction or touching-opening selection. Swing-arc picking is deferred.
+
+- **The four-room house is a schematic fixture.** Room names demonstrate labels and connectivity, not fixtures, services, code compliance or construction readiness. Keep its saved file and generated model under round-trip tests.

@@ -1,0 +1,303 @@
+{
+  "formatVersion" : 6,
+  "furniture" : [
+    {
+      "depth" : 0.8,
+      "id" : "70A997FD-959B-4048-9C24-18A76DB63999",
+      "kind" : "table",
+      "levelID" : "00000000-0000-0000-0000-000000000001",
+      "position" : {
+        "x" : 6,
+        "y" : 1
+      },
+      "rotation" : 0,
+      "width" : 1.4
+    }
+  ],
+  "id" : "3C23322E-B777-4BAC-B7E2-A597E17ECE87",
+  "name" : "Four Room House Example",
+  "roomLabels" : [
+    {
+      "id" : "571397FB-F565-4B18-8CE4-29F5F3751647",
+      "levelID" : "00000000-0000-0000-0000-000000000001",
+      "name" : "Living",
+      "wallIDs" : [
+        "1BB28449-E1F1-4C2E-A3DF-D7DE30B24CF4",
+        "2E04E2EC-34C6-4881-8BAE-98DA60239579",
+        "57871EF7-0D0F-41A7-85C9-EA0DE2365D00",
+        "EF01CD7E-6B11-48BF-9417-C202AE886F13"
+      ]
+    },
+    {
+      "id" : "4E1BC393-66B6-4179-B02C-65A65F6B57C9",
+      "levelID" : "00000000-0000-0000-0000-000000000001",
+      "name" : "Kitchen",
+      "wallIDs" : [
+        "2E04E2EC-34C6-4881-8BAE-98DA60239579",
+        "B1D24CD4-7FB5-4201-96B9-0D039A1DDA7D",
+        "CE54F9E2-F91D-49DF-B0F2-30E3E8F0836A",
+        "DC14EA2F-520F-4BA2-9560-9A0D80508767"
+      ]
+    },
+    {
+      "id" : "FEA8D756-BF71-4785-B9EF-60D4C47BDEA4",
+      "levelID" : "00000000-0000-0000-0000-000000000001",
+      "name" : "Bedroom",
+      "wallIDs" : [
+        "41645142-F12E-4E18-919A-4A1733428A9E",
+        "4C93839E-8856-4047-97F9-008042FCFEB8",
+        "93E5398E-2A94-47D6-808F-B37783BB6B68",
+        "EF01CD7E-6B11-48BF-9417-C202AE886F13"
+      ]
+    },
+    {
+      "id" : "8BCE8B1E-F497-49DE-8F9A-D136B8A13DA7",
+      "levelID" : "00000000-0000-0000-0000-000000000001",
+      "name" : "Bathroom",
+      "wallIDs" : [
+        "28101C7E-86C5-4068-927A-EF1BE6BD16CC",
+        "59DCC45B-B885-4F8A-B260-F33A024615A5",
+        "93E5398E-2A94-47D6-808F-B37783BB6B68",
+        "CE54F9E2-F91D-49DF-B0F2-30E3E8F0836A"
+      ]
+    }
+  ],
+  "walls" : [
+    {
+      "end" : {
+        "x" : 4,
+        "y" : 0
+      },
+      "height" : 3,
+      "id" : "57871EF7-0D0F-41A7-85C9-EA0DE2365D00",
+      "levelID" : "00000000-0000-0000-0000-000000000001",
+      "openings" : [
+        {
+          "height" : 2.1,
+          "id" : "0BF95BD1-2607-4F7B-8FB4-474CE7B99BBE",
+          "offset" : 2,
+          "width" : 0.9
+        }
+      ],
+      "start" : {
+        "x" : 0,
+        "y" : 0
+      },
+      "thickness" : 0.2
+    },
+    {
+      "end" : {
+        "x" : 8,
+        "y" : 0
+      },
+      "height" : 3,
+      "id" : "DC14EA2F-520F-4BA2-9560-9A0D80508767",
+      "levelID" : "00000000-0000-0000-0000-000000000001",
+      "openings" : [
+
+      ],
+      "start" : {
+        "x" : 4,
+        "y" : 0
+      },
+      "thickness" : 0.2
+    },
+    {
+      "end" : {
+        "x" : 4,
+        "y" : 3
+      },
+      "height" : 3,
+      "id" : "EF01CD7E-6B11-48BF-9417-C202AE886F13",
+      "levelID" : "00000000-0000-0000-0000-000000000001",
+      "openings" : [
+        {
+          "height" : 2.1,
+          "id" : "2A4D7054-B0A5-4228-8849-9307D589FB83",
+          "offset" : 2,
+          "width" : 0.9
+        }
+      ],
+      "start" : {
+        "x" : 0,
+        "y" : 3
+      },
+      "thickness" : 0.2
+    },
+    {
+      "end" : {
+        "x" : 8,
+        "y" : 3
+      },
+      "height" : 3,
+      "id" : "CE54F9E2-F91D-49DF-B0F2-30E3E8F0836A",
+      "levelID" : "00000000-0000-0000-0000-000000000001",
+      "openings" : [
+        {
+          "height" : 2.1,
+          "id" : "9AE9EF63-6AED-44A7-98C3-82E0C7337E9E",
+          "offset" : 2,
+          "width" : 0.9
+        }
+      ],
+      "start" : {
+        "x" : 4,
+        "y" : 3
+      },
+      "thickness" : 0.2
+    },
+    {
+      "end" : {
+        "x" : 4,
+        "y" : 6
+      },
+      "height" : 3,
+      "id" : "41645142-F12E-4E18-919A-4A1733428A9E",
+      "levelID" : "00000000-0000-0000-0000-000000000001",
+      "openings" : [
+        {
+          "height" : 1.4,
+          "id" : "E35111F7-904B-4D5F-8040-DB5B8BB8F94A",
+          "kind" : "window",
+          "offset" : 2,
+          "width" : 1.2
+        }
+      ],
+      "start" : {
+        "x" : 0,
+        "y" : 6
+      },
+      "thickness" : 0.2
+    },
+    {
+      "end" : {
+        "x" : 8,
+        "y" : 6
+      },
+      "height" : 3,
+      "id" : "59DCC45B-B885-4F8A-B260-F33A024615A5",
+      "levelID" : "00000000-0000-0000-0000-000000000001",
+      "openings" : [
+        {
+          "height" : 1.4,
+          "id" : "3AD640EB-72F9-4DD5-9FAA-487364DE2F61",
+          "kind" : "window",
+          "offset" : 2,
+          "width" : 1.2
+        }
+      ],
+      "start" : {
+        "x" : 4,
+        "y" : 6
+      },
+      "thickness" : 0.2
+    },
+    {
+      "end" : {
+        "x" : 0,
+        "y" : 3
+      },
+      "height" : 3,
+      "id" : "1BB28449-E1F1-4C2E-A3DF-D7DE30B24CF4",
+      "levelID" : "00000000-0000-0000-0000-000000000001",
+      "openings" : [
+
+      ],
+      "start" : {
+        "x" : 0,
+        "y" : 0
+      },
+      "thickness" : 0.2
+    },
+    {
+      "end" : {
+        "x" : 0,
+        "y" : 6
+      },
+      "height" : 3,
+      "id" : "4C93839E-8856-4047-97F9-008042FCFEB8",
+      "levelID" : "00000000-0000-0000-0000-000000000001",
+      "openings" : [
+
+      ],
+      "start" : {
+        "x" : 0,
+        "y" : 3
+      },
+      "thickness" : 0.2
+    },
+    {
+      "end" : {
+        "x" : 4,
+        "y" : 3
+      },
+      "height" : 3,
+      "id" : "2E04E2EC-34C6-4881-8BAE-98DA60239579",
+      "levelID" : "00000000-0000-0000-0000-000000000001",
+      "openings" : [
+        {
+          "height" : 2.1,
+          "id" : "7903AAFA-C95E-4068-8C72-2AF72121F997",
+          "offset" : 1.5,
+          "width" : 0.9
+        }
+      ],
+      "start" : {
+        "x" : 4,
+        "y" : 0
+      },
+      "thickness" : 0.2
+    },
+    {
+      "end" : {
+        "x" : 4,
+        "y" : 6
+      },
+      "height" : 3,
+      "id" : "93E5398E-2A94-47D6-808F-B37783BB6B68",
+      "levelID" : "00000000-0000-0000-0000-000000000001",
+      "openings" : [
+
+      ],
+      "start" : {
+        "x" : 4,
+        "y" : 3
+      },
+      "thickness" : 0.2
+    },
+    {
+      "end" : {
+        "x" : 8,
+        "y" : 3
+      },
+      "height" : 3,
+      "id" : "B1D24CD4-7FB5-4201-96B9-0D039A1DDA7D",
+      "levelID" : "00000000-0000-0000-0000-000000000001",
+      "openings" : [
+
+      ],
+      "start" : {
+        "x" : 8,
+        "y" : 0
+      },
+      "thickness" : 0.2
+    },
+    {
+      "end" : {
+        "x" : 8,
+        "y" : 6
+      },
+      "height" : 3,
+      "id" : "28101C7E-86C5-4068-927A-EF1BE6BD16CC",
+      "levelID" : "00000000-0000-0000-0000-000000000001",
+      "openings" : [
+
+      ],
+      "start" : {
+        "x" : 8,
+        "y" : 3
+      },
+      "thickness" : 0.2
+    }
+  ]
+}

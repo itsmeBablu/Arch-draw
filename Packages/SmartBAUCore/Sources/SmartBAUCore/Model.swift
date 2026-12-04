@@ -903,3 +903,32 @@ public enum TwoRoomHouseExample {
         return history.project
     }
 }
+
+/// Four named faces for exercising connected-room tools; not a habitable house design.
+public enum FourRoomHouseExample {
+    public static func make() throws -> Project {
+        var history = ProjectHistory()
+        try history.perform(.renameProject("Four Room House Example"))
+        let xs = [0.0, 4.0, 8.0], ys = [0.0, 3.0, 6.0]
+        for y in ys {
+            for i in 0..<2 { try history.perform(.addWall(.init(x: xs[i], y: y), .init(x: xs[i+1], y: y))) }
+        }
+        for x in xs {
+            for i in 0..<2 { try history.perform(.addWall(.init(x: x, y: ys[i]), .init(x: x, y: ys[i+1]))) }
+        }
+        let walls = history.project.walls
+        // Exterior entrance and three interior doors make a connected circulation graph.
+        for index in [0, 2, 3, 8] { try history.perform(.addDoor(walls[index].id)) }
+        for index in [4, 5] { try history.perform(.addWindow(walls[index].id)) }
+        try history.perform(.addFurniture(Furniture.make(.table, at: .init(x: 6, y: 1), levelID: Level.groundID)))
+        let rooms = history.project.detectedRooms()
+        guard rooms.count == 4 else { throw ProjectError.invalid("The four example rooms could not be detected.") }
+        for room in rooms {
+            let name: String
+            if room.labelPosition.y < 3 { name = room.labelPosition.x < 4 ? "Living" : "Kitchen" }
+            else { name = room.labelPosition.x < 4 ? "Bedroom" : "Bathroom" }
+            try history.perform(.renameRoom(RoomLabel(id: UUID(), levelID: Level.groundID, wallIDs: room.wallIDs, name: name)))
+        }
+        return history.project
+    }
+}

@@ -52,3 +52,5 @@ Endpoint snapping takes precedence over optional grid and Ortho, including an ex
 Direct door/window placement uses `uniqueWallHit` and `Operation.placeOpening`. Reject ambiguous junction ties and invalid placement through the validated operation; do not silently pick a wall. Test hit projection, replay, overlap and undo before changing this path. Apple gesture behavior is unverified.
 
 Opening selection uses `uniqueOpeningHit`, which requires a unique host and unambiguous hosted span. Preserve rejection of touching-span ambiguity; swing-arc picking is not yet supported.
+
+The four-room example is a schematic test fixture: room names do not imply kitchen or bathroom fixtures, services, regulatory compliance or construction readiness. Keep the saved fixture and generated model independently round-trip tested.

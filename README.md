@@ -121,6 +121,9 @@ The wall inspector can split a wall at its midpoint. The operation retains openi
 
 Use **Project → Open two-room example** or import `Examples/TwoRoomHouse.json` to inspect a small two-room demonstration. Both 24 m² values are centre-line areas. This example omits many spaces and systems required for a real house. `previews/two-room-house-plan.png` is a model-generated reference, not a simulator screenshot.
 
+Use **Project → Open four-room example** or import `Examples/FourRoomHouse.json` for four labelled 12 m² centre-line faces, four doors, two windows and a table placeholder. Kitchen and bathroom names do not imply fixtures or services; this is a schematic model, not a construction-ready house. [`previews/four-room-pdf-render.png`](previews/four-room-pdf-render.png) is a rendered PDF reference, not an app screenshot.
+
+
 The core and UI packages each have their own `Package.swift` and can be built independently. On Linux, SwiftUI is unavailable, so the UI package builds only its conditional empty module; its controls and the Xcode package integration must be compiled and tested on Apple platforms.
 
 The [port map and architecture](docs/PORT_MAP_AND_ARCHITECTURE.md) combines the native-app brief with verified reference-repository observations and the M1–M6 roadmap.

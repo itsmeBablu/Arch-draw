@@ -364,6 +364,16 @@ final class ProjectTests: XCTestCase {
             XCTAssertEqual(try Data(contentsOf: url), original)
         }
     }
+    func testCheckedInFourRoomExampleReopens() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let data = try Data(contentsOf: root.appendingPathComponent("Examples/FourRoomHouse.json"))
+        let result = try ProjectCodec.decodeWithMigration(data)
+        XCTAssertFalse(result.wasMigrated)
+        XCTAssertEqual(result.project.walls.count, 12)
+        XCTAssertEqual(result.project.detectedRooms().count, 4)
+        XCTAssertEqual(Set((result.project.roomLabels ?? []).map(\.name)), Set(["Living", "Kitchen", "Bedroom", "Bathroom"]))
+        XCTAssertEqual(try ProjectCodec.decode(ProjectCodec.encode(result.project)), result.project)
+    }
     func testIFCProjectIDPersistsAcrossExportsAndSaveReopen() throws {
         var history = ProjectHistory()
         try history.perform(.addWall(.init(x: 0, y: 0), .init(x: 4, y: 0)))
@@ -1274,6 +1284,19 @@ final class ProjectTests: XCTestCase {
         let inner = [PlanPoint(x: 2,y: 2), .init(x: 4,y: 2), .init(x: 4,y: 4), .init(x: 2,y: 4)]
         for polygon in [outer, inner] { for i in polygon.indices { try Operation.addWall(polygon[i], polygon[(i+1) % polygon.count]).apply(to: &nested) } }
         XCTAssertTrue(nested.detectedRooms().isEmpty)
+    }
+    func testFourRoomHouseExampleCanReopenAndExport() throws {
+        let project = try FourRoomHouseExample.make()
+        let rooms = project.detectedRooms()
+        XCTAssertEqual(project.walls.count, 12)
+        XCTAssertEqual(rooms.count, 4)
+        XCTAssertTrue(rooms.allSatisfy { abs($0.area - 12) < 1e-8 })
+        XCTAssertEqual(Set((project.roomLabels ?? []).map(\.name)), Set(["Living", "Kitchen", "Bedroom", "Bathroom"]))
+        XCTAssertEqual(ProjectSummary(project: project).doorCount, 4)
+        XCTAssertEqual(ProjectSummary(project: project).windowCount, 2)
+        XCTAssertEqual(try ProjectCodec.decode(ProjectCodec.encode(project)), project)
+        XCTAssertNoThrow(try PlanPDF.export(project: project, levelID: Level.groundID))
+        XCTAssertNoThrow(try PlanDXF.export(project: project, levelID: Level.groundID))
     }
     func testInvalidFilesAndDegenerateWallsAreRejected() throws {
         var project = Project()

@@ -63,7 +63,7 @@ struct EditorView: View {
             switch self { case .select: return "cursorarrow"; case .draw: return "pencil.line"; case .door: return "door.left.hand.open"; case .window: return "window.vertical.closed"; case .pan: return "hand.draw"; case .furnish: return "sofa" }
         }
     }
-    private enum PendingAction { case new, open, sample, twoRoomSample }
+    private enum PendingAction { case new, open, sample, twoRoomSample, fourRoomSample }
     private enum ImportKind { case project, bauScanPlan }
 
     init(store: ProjectStore) { self.store = store }
@@ -215,6 +215,7 @@ struct EditorView: View {
                         } label: { Label("Review Bau-Scan scan or plan", systemImage: "doc.text.magnifyingglass") }
                         Button { request(.sample) } label: { Label("Open studio example", systemImage: "house") }
                         Button { request(.twoRoomSample) } label: { Label("Open two-room example", systemImage: "house.and.flag") }
+                        Button { request(.fourRoomSample) } label: { Label("Open four-room example", systemImage: "house") }
                         Button { exportSnapshot = store.project; exportSessionID = store.sessionID; exporting = true } label: { Label("Save As", systemImage: "square.and.arrow.down") }
                         Button {
                             do { pdfSnapshot = try PlanPDF.export(project: store.project, levelID: activeLevelID); exportingPDF = true }
@@ -371,10 +372,14 @@ struct EditorView: View {
         switch action {
         case .new: store.replace(with: Project()); activeLevelID = Level.groundID; selectedRoomWallIDs = []; draftStart = nil; draftEnd = nil; draftSnapPoint = nil
         case .open: importKind = .project; importing = true
-        case .sample, .twoRoomSample:
+        case .sample, .twoRoomSample, .fourRoomSample:
             do {
                 let example: Project
-                if case .twoRoomSample = action { example = try TwoRoomHouseExample.make() } else { example = try StudioHouseExample.make() }
+                switch action {
+                case .twoRoomSample: example = try TwoRoomHouseExample.make()
+                case .fourRoomSample: example = try FourRoomHouseExample.make()
+                default: example = try StudioHouseExample.make()
+                }
                 store.replace(with: example); store.markUnsaved(); activeLevelID = Level.groundID; selectedRoomWallIDs = []; selectedFurnitureID = nil
             } catch { store.message = error.localizedDescription }
         }

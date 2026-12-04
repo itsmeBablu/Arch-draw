@@ -2,6 +2,11 @@
 
 Reviewed 2026-12-04. The user requested autonomous continued development; recheck Git status and tests when resuming. The next ten actions and a copyable prompt are in `NEXT_STEPS.md`.
 
+## 2026-12-04 — Four-room example
+
+- Added a generated and checked-in four-room example with twelve wall segments, four labelled 12 m² centre-line faces, four doors, two windows and a table placeholder. Kitchen and bathroom are names only; fixtures and services are not modelled. This is a schematic example, not a construction-ready house.
+- The model and saved fixture round-trip through the codec, and PDF and DXF generation are covered by core tests. Poppler opened and rendered the PDF; `previews/four-room-pdf-render.png` is a PDF rendering, not an app screenshot. `swift test` passed 96 tests on Linux (Swift 6.0.3). The example menu remains unverified on Apple platforms.
+
 ## 2026-12-04 — Opening selection
 
 - A core hit test selects an opening span only on a unique nearest host wall and rejects touching-edge ambiguity. `swift test` passed 94 tests on Linux (Swift 6.0.3).
