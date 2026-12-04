@@ -547,7 +547,7 @@ struct FurnitureInspector: View {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 8)], alignment: .leading, spacing: 8) {
                 field("X", $x); field("Y", $y); field("Width", $width); field("Depth", $depth); field("Angle", $angle)
             }
-            HStack {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 80), spacing: 8)], alignment: .leading, spacing: 8) {
                 Button("Apply") {
                     guard let px = Double(x), let py = Double(y), let w = Double(width), let d = Double(depth), let a = Double(angle) else { store.message = "Enter numeric values using a decimal point."; return }
                     var updated = item
@@ -555,8 +555,15 @@ struct FurnitureInspector: View {
                     if angle != String(item.rotation * 180 / .pi) { updated.rotation = a * .pi / 180 }
                     store.perform(.updateFurniture(updated))
                 }
+                Button("Duplicate") {
+                    var copy = item
+                    copy.id = UUID()
+                    copy.position.x += item.width + 0.25
+                    store.perform(.addFurniture(copy))
+                }
                 Button("Delete", role: .destructive) { store.perform(.deleteFurniture(item.id)) }
             }
+            Text("Duplicates are offset; overlaps are not checked.").font(.caption).foregroundStyle(.secondary)
         }.padding(12).archFloatingSurface().padding(8).onAppear(perform: refresh).onChange(of: item) { _, _ in refresh() }
     }
     private func field(_ label: String, _ value: Binding<String>) -> some View {
