@@ -1,6 +1,6 @@
 # Progress
 
-Reviewed 2026-12-04; recheck Git status and tests at the start of each session.
+Reviewed 2026-12-04. The user requested stopping after publishing the handoff; when asked to resume, recheck Git status and tests. The next ten actions and a copyable prompt are in `NEXT_STEPS.md`.
 
 ## Done and verified
 
