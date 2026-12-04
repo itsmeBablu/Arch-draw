@@ -7,6 +7,18 @@ import Glibc
 #endif
 
 final class ProjectTests: XCTestCase {
+    func testPlanPDFFurnitureParticipatesInFitCheck() throws {
+        var project = Project()
+        try Operation.addWall(.init(x: 0, y: 0), .init(x: 4, y: 0)).apply(to: &project)
+        var item = Furniture(id: UUID(), levelID: Level.groundID, kind: .table,
+                             position: .init(x: 2, y: 2), width: 2, depth: 1, rotation: .pi / 4)
+        try Operation.addFurniture(item).apply(to: &project)
+        let text = try XCTUnwrap(String(data: PlanPDF.export(project: project, levelID: Level.groundID), encoding: .utf8))
+        XCTAssertTrue(text.contains("% schematic furniture footprint"))
+        item.position.x = 100
+        try Operation.updateFurniture(item).apply(to: &project)
+        XCTAssertThrowsError(try PlanPDF.export(project: project, levelID: Level.groundID))
+    }
     func testRotatedFurnitureFootprintAndDXFLayers() throws {
         var project = Project()
         try Operation.addWall(.init(x: 0, y: 0), .init(x: 4, y: 0)).apply(to: &project)

@@ -13,11 +13,13 @@ public enum PlanPDF {
         guard let level = project.levels.first(where: { $0.id == levelID }) else { throw ProjectError.invalid("Level no longer exists.") }
         let walls = project.walls(on: levelID)
         guard !walls.isEmpty else { throw ProjectError.invalid("Add walls to this level before exporting a plan.") }
-        // Include wall thickness in the fit check. Never rescale a drawing to fit.
-        let minX = walls.map { min($0.start.x, $0.end.x) - $0.thickness / 2 }.min()!
-        let maxX = walls.map { max($0.start.x, $0.end.x) + $0.thickness / 2 }.max()!
-        let minY = walls.map { min($0.start.y, $0.end.y) - $0.thickness / 2 }.min()!
-        let maxY = walls.map { max($0.start.y, $0.end.y) + $0.thickness / 2 }.max()!
+        let furniture = (project.furniture ?? []).filter { $0.levelID == levelID }
+        let points = furniture.flatMap(\.footprint)
+        // Include wall thickness and furniture in the fit check. Never rescale to fit.
+        let minX = min(walls.map { min($0.start.x, $0.end.x) - $0.thickness / 2 }.min()!, points.map(\.x).min() ?? .infinity)
+        let maxX = max(walls.map { max($0.start.x, $0.end.x) + $0.thickness / 2 }.max()!, points.map(\.x).max() ?? -.infinity)
+        let minY = min(walls.map { min($0.start.y, $0.end.y) - $0.thickness / 2 }.min()!, points.map(\.y).min() ?? .infinity)
+        let maxY = max(walls.map { max($0.start.y, $0.end.y) + $0.thickness / 2 }.max()!, points.map(\.y).max() ?? -.infinity)
         let margin = 36.0, topSpace = 100.0
         guard (maxX - minX) * pointsPerMetre <= pageWidth - 2 * margin,
               (maxY - minY) * pointsPerMetre <= pageHeight - margin - topSpace else {
@@ -51,7 +53,7 @@ public enum PlanPDF {
         var commands = "0 0 0 RG 0 0 0 rg\nBT /F1 13 Tf 36 566 Td (Project: \(projectName.0)) Tj ET\n"
         commands += "BT /F1 11 Tf 36 550 Td (Floor plan: \(levelName.0)) Tj ET\n"
         commands += "BT /F1 9 Tf 36 537 Td (A4 landscape - 1:100 - print at actual size) Tj ET\n"
-        commands += "BT /F1 8 Tf 36 526 Td (Schematic: walls and openings only; D = door, W = window) Tj ET\n"
+        commands += "BT /F1 8 Tf 36 526 Td (Schematic: walls, openings and furniture outlines; D = door, W = window) Tj ET\n"
         if projectName.1 || levelName.1 {
             commands += "BT /F1 8 Tf 36 514 Td (Names shortened or unsupported characters replaced with ?) Tj ET\n"
         }
@@ -76,6 +78,13 @@ public enum PlanPDF {
                 previous = end
             }
             if previous < wall.length { commands += line(previous, wall.length, width: wall.thickness * pointsPerMetre) }
+        }
+        for item in furniture {
+            let corners = item.footprint
+            guard let first = corners.first else { continue }
+            commands += "% schematic furniture footprint\n0.6 w \(number(x(first.x))) \(number(y(first.y))) m "
+            for corner in corners.dropFirst() { commands += "\(number(x(corner.x))) \(number(y(corner.y))) l " }
+            commands += "h S\n"
         }
         // Five one-metre intervals give a 50 mm print calibration at 1:100.
         // Keep the bar in the bottom margin, outside the permitted plan bounds.
