@@ -432,10 +432,7 @@ struct EditorView: View {
     }
     private var selectedFurniture: Furniture? { (store.project.furniture ?? []).first { $0.id == selectedFurnitureID && $0.levelID == activeLevelID } }
     private func furnitureCorners(_ item: Furniture) -> [PlanPoint] {
-        let c = cos(item.rotation), s = sin(item.rotation)
-        return [(-item.width/2, -item.depth/2), (item.width/2, -item.depth/2), (item.width/2, item.depth/2), (-item.width/2, item.depth/2)].map { x, y in
-            PlanPoint(x: item.position.x + x*c - y*s, y: item.position.y + x*s + y*c)
-        }
+        item.footprint
     }
     private var selectedRoom: DetectedRoom? { store.project.detectedRooms(on: activeLevelID).first { Set($0.wallIDs) == Set(selectedRoomWallIDs) } }
     private func contains(_ point: PlanPoint, polygon: [PlanPoint]) -> Bool {

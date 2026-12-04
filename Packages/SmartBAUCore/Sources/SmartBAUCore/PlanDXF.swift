@@ -9,8 +9,8 @@ public enum PlanDXF {
         guard !walls.isEmpty else { throw ProjectError.invalid("Add walls to this level before exporting a plan.") }
         func number(_ value: Double) -> String { String(format: "%.8f", locale: Locale(identifier: "en_US_POSIX"), value) }
         var dxf = "0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1015\n9\n$INSUNITS\n70\n6\n9\n$MEASUREMENT\n70\n1\n0\nENDSEC\n"
-        dxf += "0\nSECTION\n2\nTABLES\n0\nTABLE\n2\nLAYER\n5\n20\n70\n4\n"
-        for (layer, color) in [("0", 7), ("WALLS", 7), ("DOORS", 3), ("WINDOWS", 5)] {
+        dxf += "0\nSECTION\n2\nTABLES\n0\nTABLE\n2\nLAYER\n5\n20\n70\n5\n"
+        for (layer, color) in [("0", 7), ("WALLS", 7), ("DOORS", 3), ("WINDOWS", 5), ("FURNITURE", 6)] {
             dxf += "0\nLAYER\n2\n\(layer)\n70\n0\n62\n\(color)\n6\nCONTINUOUS\n"
         }
         dxf += "0\nENDTAB\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n"
@@ -35,6 +35,12 @@ public enum PlanDXF {
                 previous = end
             }
             if previous < wall.length { dxf += rectangle(previous, wall.length) }
+        }
+        for item in (project.furniture ?? []).filter({ $0.levelID == levelID }) {
+            let corners = item.footprint
+            for index in corners.indices {
+                dxf += line(corners[index], corners[(index + 1) % corners.count], layer: "FURNITURE")
+            }
         }
         dxf += "0\nENDSEC\n0\nEOF\n"
         return Data(dxf.utf8)

@@ -72,6 +72,13 @@ public struct Furniture: Codable, Identifiable, Equatable {
     public var width: Double
     public var depth: Double
     public var rotation: Double // radians
+    /// Rectangular schematic footprint in plan coordinates, not detailed furniture geometry.
+    public var footprint: [PlanPoint] {
+        let c = cos(rotation), s = sin(rotation)
+        return [(-width / 2, -depth / 2), (width / 2, -depth / 2), (width / 2, depth / 2), (-width / 2, depth / 2)].map { x, y in
+            PlanPoint(x: position.x + x * c - y * s, y: position.y + x * s + y * c)
+        }
+    }
     public static func make(_ kind: FurnitureKind, at point: PlanPoint, levelID: UUID) -> Furniture {
         let size: (Double, Double) = kind == .sofa ? (2, 0.9) : kind == .table ? (1.4, 0.8) : (0.5, 0.5)
         return Furniture(id: UUID(), levelID: levelID, kind: kind, position: point, width: size.0, depth: size.1, rotation: 0)

@@ -7,6 +7,20 @@ import Glibc
 #endif
 
 final class ProjectTests: XCTestCase {
+    func testRotatedFurnitureFootprintAndDXFLayers() throws {
+        var project = Project()
+        try Operation.addWall(.init(x: 0, y: 0), .init(x: 4, y: 0)).apply(to: &project)
+        let item = Furniture(id: UUID(), levelID: Level.groundID, kind: .table,
+                             position: .init(x: 5, y: 6), width: 2, depth: 1, rotation: .pi / 2)
+        try Operation.addFurniture(item).apply(to: &project)
+        let corners = item.footprint
+        XCTAssertEqual(corners[0].x, 5.5, accuracy: 1e-10)
+        XCTAssertEqual(corners[0].y, 5, accuracy: 1e-10)
+        XCTAssertEqual(corners[2].x, 4.5, accuracy: 1e-10)
+        XCTAssertEqual(corners[2].y, 7, accuracy: 1e-10)
+        let text = try XCTUnwrap(String(data: PlanDXF.export(project: project, levelID: Level.groundID), encoding: .utf8))
+        XCTAssertEqual(text.components(separatedBy: "0\nLINE\n8\nFURNITURE\n").count - 1, 4)
+    }
     func testWallGeometryProducesOpeningAwareSegments() throws {
         var project = Project()
         let wall = Wall(start: .init(x: 0, y: 0), end: .init(x: 5, y: 0), height: 3, thickness: 0.2,
