@@ -430,6 +430,22 @@ final class ProjectTests: XCTestCase {
         try history.perform(.addWall(.init(x: 0, y: 1), .init(x: 100, y: 1)))
         XCTAssertThrowsError(try PlanPDF.export(project: history.project, levelID: Level.groundID))
     }
+    func testPlanPDFNamesAreEscapedAndUnsupportedTextIsDisclosed() throws {
+        var project = Project()
+        project.name = "Haus (A) \\ Süd 🏠"
+        let upper = Level(id: UUID(), name: "Upper (1)", elevation: 3)
+        try Operation.addLevel(upper).apply(to: &project)
+        try Operation.addWall(.init(x: 0, y: 0), .init(x: 3, y: 0), levelID: upper.id).apply(to: &project)
+        let pdf = try PlanPDF.export(project: project, levelID: upper.id)
+        let text = try XCTUnwrap(String(data: pdf, encoding: .utf8))
+        XCTAssertTrue(text.contains("Project: Haus \\(A\\) \\\\ S\\374d ?"))
+        XCTAssertTrue(text.contains("Floor plan: Upper \\(1\\)"))
+        XCTAssertTrue(text.contains("unsupported characters replaced"))
+        project.name = String(repeating: "W", count: 100)
+        let longText = try XCTUnwrap(String(data: PlanPDF.export(project: project, levelID: upper.id), encoding: .utf8))
+        XCTAssertTrue(longText.contains(String(repeating: "W", count: 55) + "..."))
+        XCTAssertTrue(longText.contains("Names shortened"))
+    }
     func testConnectedWallMoveKeepsRoomAndHostedOpeningUndoable() throws {
         var history = ProjectHistory()
         let points = [PlanPoint(x: 0, y: 0), .init(x: 4, y: 0), .init(x: 4, y: 3), .init(x: 0, y: 3)]

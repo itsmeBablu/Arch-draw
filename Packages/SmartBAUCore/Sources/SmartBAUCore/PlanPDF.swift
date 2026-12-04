@@ -10,7 +10,7 @@ public enum PlanPDF {
 
     public static func export(project: Project, levelID: UUID) throws -> Data {
         try project.validate()
-        guard let levelIndex = project.levels.firstIndex(where: { $0.id == levelID }) else { throw ProjectError.invalid("Level no longer exists.") }
+        guard let level = project.levels.first(where: { $0.id == levelID }) else { throw ProjectError.invalid("Level no longer exists.") }
         let walls = project.walls(on: levelID)
         guard !walls.isEmpty else { throw ProjectError.invalid("Add walls to this level before exporting a plan.") }
         // Include wall thickness in the fit check. Never rescale a drawing to fit.
@@ -18,7 +18,7 @@ public enum PlanPDF {
         let maxX = walls.map { max($0.start.x, $0.end.x) + $0.thickness / 2 }.max()!
         let minY = walls.map { min($0.start.y, $0.end.y) - $0.thickness / 2 }.min()!
         let maxY = walls.map { max($0.start.y, $0.end.y) + $0.thickness / 2 }.max()!
-        let margin = 36.0, topSpace = 72.0
+        let margin = 36.0, topSpace = 100.0
         guard (maxX - minX) * pointsPerMetre <= pageWidth - 2 * margin,
               (maxY - minY) * pointsPerMetre <= pageHeight - margin - topSpace else {
             throw ProjectError.invalid("This level does not fit on A4 landscape at 1:100.")
@@ -26,9 +26,35 @@ public enum PlanPDF {
         func number(_ value: Double) -> String { String(format: "%.4f", locale: Locale(identifier: "en_US_POSIX"), value) }
         func x(_ value: Double) -> Double { margin + (value - minX) * pointsPerMetre }
         func y(_ value: Double) -> Double { pageHeight - topSpace - (value - minY) * pointsPerMetre }
-        var commands = "0 0 0 RG 0 0 0 rg\nBT /F1 14 Tf 36 566 Td (SmartBAU Arch - floor plan - level \(levelIndex + 1)) Tj ET\n"
-        commands += "BT /F1 9 Tf 36 550 Td (A4 landscape - 1:100 - print at actual size) Tj ET\n"
-        commands += "BT /F1 8 Tf 36 537 Td (Schematic: walls and openings only; D = door, W = window) Tj ET\n"
+        // Helvetica with WinAnsiEncoding supports ASCII and Latin-1 printable
+        // characters. Disclose replacement or shortening of other names.
+        func sheetName(_ name: String) -> (String, Bool) {
+            let scalars = Array(name.unicodeScalars)
+            // Even wide Helvetica characters must fit the available header width.
+            let clipped = scalars.prefix(55)
+            var changed = scalars.count > clipped.count
+            var result = ""
+            for scalar in clipped {
+                if (160...255).contains(scalar.value) {
+                    result += String(format: "\\%03o", scalar.value)
+                    continue
+                }
+                guard (32...126).contains(scalar.value) else { result += "?"; changed = true; continue }
+                let character = String(scalar)
+                if character == "(" || character == ")" || character == "\\" { result += "\\" }
+                result += character
+            }
+            if scalars.count > clipped.count { result += "..." }
+            return (result, changed)
+        }
+        let projectName = sheetName(project.name), levelName = sheetName(level.name)
+        var commands = "0 0 0 RG 0 0 0 rg\nBT /F1 13 Tf 36 566 Td (Project: \(projectName.0)) Tj ET\n"
+        commands += "BT /F1 11 Tf 36 550 Td (Floor plan: \(levelName.0)) Tj ET\n"
+        commands += "BT /F1 9 Tf 36 537 Td (A4 landscape - 1:100 - print at actual size) Tj ET\n"
+        commands += "BT /F1 8 Tf 36 526 Td (Schematic: walls and openings only; D = door, W = window) Tj ET\n"
+        if projectName.1 || levelName.1 {
+            commands += "BT /F1 8 Tf 36 514 Td (Names shortened or unsupported characters replaced with ?) Tj ET\n"
+        }
         for wall in walls {
             let dx = (wall.end.x - wall.start.x) / wall.length
             let dy = (wall.end.y - wall.start.y) / wall.length
@@ -66,7 +92,7 @@ public enum PlanPDF {
             "<< /Type /Catalog /Pages 2 0 R >>",
             "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
             "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 \(number(pageWidth)) \(number(pageHeight))] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
-            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
             "<< /Length \(stream.count) >>\nstream\n\(commands)endstream"
         ]
         var pdf = Data("%PDF-1.4\n".utf8), offsets: [Int] = []
