@@ -73,7 +73,7 @@ struct EditorView: View {
                         }
                     }
                     Picker("View", selection: $show3D) { Text("2D").tag(false); Text("3D").tag(true) }.pickerStyle(.segmented).frame(width: 100)
-                }.padding(10)
+                }.padding(6).archFloatingSurface().padding(.horizontal, 10).padding(.top, 6)
                 HStack {
                     Picker("Level", selection: $activeLevelID) {
                         ForEach(store.project.levels) { level in Text(level.name).tag(level.id) }
@@ -86,7 +86,7 @@ struct EditorView: View {
                         }
                     } label: { Label("Level actions", systemImage: "ellipsis.circle") }
                     Spacer()
-                }.padding(.horizontal, 12)
+                }.padding(.horizontal, 12).padding(.vertical, 4)
                 if !show3D && tool == .furnish {
                     Picker("Furniture", selection: $furnitureKind) {
                         ForEach(FurnitureKind.allCases, id: \.self) { Text($0.rawValue.capitalized).tag($0) }
@@ -100,7 +100,7 @@ struct EditorView: View {
                         Button { zoom = max(0.35, zoom / 1.25) } label: { Label("Zoom out", systemImage: "minus.magnifyingglass") }.labelStyle(.iconOnly)
                         Button("Reset view") { zoom = 1; pan = .zero; panAtStart = .zero }.font(.caption)
                         Button { zoom = min(3, zoom * 1.25) } label: { Label("Zoom in", systemImage: "plus.magnifyingglass") }.labelStyle(.iconOnly)
-                    }.padding(.horizontal, 12).padding(.bottom, 8)
+                    }.padding(6).archFloatingSurface(cornerRadius: 12).padding(.horizontal, 10).padding(.bottom, 6)
                 }
                 GeometryReader { geometry in
                     if geometry.size.width >= 800 && hasSelection {

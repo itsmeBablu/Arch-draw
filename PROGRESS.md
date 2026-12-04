@@ -12,6 +12,8 @@ Reviewed 2026-12-04; recheck Git status and tests at the start of each session.
 
 ## Written, not compiled
 
+- A reusable floating surface chooses Liquid Glass on iOS/macOS 26 with a regular-material fallback and an opaque reduced-transparency treatment. The tool and snap bars use it, but appearance and accessibility have not been verified on Apple platforms. `previews/smartbau-glass-direction.svg` is a proposed design illustration, not a screenshot or a claim that the full layout exists.
+
 - Editable wall, opening and furniture dimensions retain full numeric precision instead of rounding untouched values; this UI change is syntax-parsed but requires Apple testing.
 - The numeric wall-split inspector is written and syntax-parsed; its existing core split behavior has focused Linux tests, but the control has not been run on Apple platforms.
 - SwiftUI, SceneKit and Apple app targets are **written, not compiled or run** here. Device layouts, Apple Pencil, accessibility, file pickers, 3D rendering and Xcode package integration remain unverified. Linux parsing is not an Apple build.

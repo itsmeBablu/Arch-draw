@@ -126,3 +126,5 @@ The core and UI packages each have their own `Package.swift` and can be built in
 The [port map and architecture](docs/PORT_MAP_AND_ARCHITECTURE.md) combines the native-app brief with verified reference-repository observations and the M1–M6 roadmap.
 
 See [PROGRESS.md](PROGRESS.md), [DECISIONS.md](DECISIONS.md), [BLOCKERS.md](BLOCKERS.md), and [ROADMAP.md](ROADMAP.md) for current status and open work.
+
+The [proposed glass design direction](previews/smartbau-glass-direction.svg) is an illustration, not a screenshot or a claim that the complete layout is implemented. The current tool and snap bars use a shared adaptive surface; Apple appearance and accessibility remain unverified.
