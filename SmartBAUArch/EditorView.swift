@@ -114,14 +114,21 @@ struct EditorView: View {
                             VStack(spacing: 0) {
                                 drawingSurface
                                 if hasSelection {
-                                    Button { inspectorExpanded.toggle() } label: {
-                                        HStack {
-                                            Text("Properties").font(.subheadline.weight(.semibold))
-                                            Spacer()
-                                            Image(systemName: inspectorExpanded ? "chevron.down" : "chevron.up")
-                                        }.padding(.horizontal, 12).frame(minHeight: 44).contentShape(Rectangle())
-                                    }.buttonStyle(.plain)
-                                        .accessibilityValue(inspectorExpanded ? "Expanded" : "Collapsed")
+                                    HStack(spacing: 0) {
+                                        Button { inspectorExpanded.toggle() } label: {
+                                            HStack {
+                                                Text("Properties").font(.subheadline.weight(.semibold))
+                                                Spacer()
+                                                Image(systemName: inspectorExpanded ? "chevron.down" : "chevron.up")
+                                            }.padding(.horizontal, 12).frame(minHeight: 44).contentShape(Rectangle())
+                                        }.buttonStyle(.plain)
+                                            .accessibilityValue(inspectorExpanded ? "Expanded" : "Collapsed")
+                                        Button {
+                                            store.selectedID = nil; selectedFurnitureID = nil; selectedRoomWallIDs = []
+                                        } label: {
+                                            Image(systemName: "xmark").frame(width: 44, height: 44).contentShape(Rectangle())
+                                        }.buttonStyle(.plain).accessibilityLabel("Clear selection")
+                                    }
                                     if inspectorExpanded {
                                         ScrollView { inspectorContent }.frame(maxHeight: min(260, geometry.size.height * 0.45))
                                     }
