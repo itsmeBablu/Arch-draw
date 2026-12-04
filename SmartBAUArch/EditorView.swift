@@ -72,7 +72,7 @@ struct EditorView: View {
                         Text("Architecture").font(.subheadline.weight(.semibold)).padding(.horizontal, 10)
                         Spacer()
                     }
-                    Picker("View", selection: $show3D) { Text("2D").tag(false); Text("3D").tag(true) }.pickerStyle(.segmented).frame(width: 100)
+                    Picker("View", selection: $show3D) { Text("2D").tag(false); Text("3D").tag(true) }.pickerStyle(.segmented).frame(width: 100, height: 44)
                 }.padding(6).archFloatingSurface().padding(.horizontal, 10).padding(.top, 6)
                 HStack {
                     Picker("Level", selection: $activeLevelID) {
@@ -94,12 +94,12 @@ struct EditorView: View {
                 }
                 if !show3D {
                     HStack {
-                        Toggle("Snap", isOn: $snapping).toggleStyle(.button)
-                        Toggle("Ortho", isOn: $orthogonal).toggleStyle(.button)
+                        Toggle("Snap", isOn: $snapping).toggleStyle(.button).frame(minHeight: 44)
+                        Toggle("Ortho", isOn: $orthogonal).toggleStyle(.button).frame(minHeight: 44)
                         Spacer()
-                        Button { zoom = max(0.35, zoom / 1.25) } label: { Label("Zoom out", systemImage: "minus.magnifyingglass") }.labelStyle(.iconOnly)
-                        Button("Reset view") { zoom = 1; pan = .zero; panAtStart = .zero }.font(.caption)
-                        Button { zoom = min(3, zoom * 1.25) } label: { Label("Zoom in", systemImage: "plus.magnifyingglass") }.labelStyle(.iconOnly)
+                        Button { zoom = max(0.35, zoom / 1.25) } label: { Label("Zoom out", systemImage: "minus.magnifyingglass").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle()) }.labelStyle(.iconOnly)
+                        Button { zoom = 1; pan = .zero; panAtStart = .zero } label: { Text("Reset view").font(.caption).frame(minHeight: 44).contentShape(Rectangle()) }
+                        Button { zoom = min(3, zoom * 1.25) } label: { Label("Zoom in", systemImage: "plus.magnifyingglass").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle()) }.labelStyle(.iconOnly)
                     }.padding(6).archFloatingSurface(cornerRadius: 12).padding(.horizontal, 10).padding(.bottom, 6)
                 }
                 GeometryReader { geometry in
