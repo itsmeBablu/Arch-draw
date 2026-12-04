@@ -7,6 +7,31 @@ import Glibc
 #endif
 
 final class ProjectTests: XCTestCase {
+    func testViewportFitsWallsAndFurnitureWithoutChangingProject() throws {
+        var project = Project()
+        try Operation.addWall(.init(x: 0, y: 0), .init(x: 4, y: 0)).apply(to: &project)
+        let item = Furniture(id: UUID(), levelID: Level.groundID, kind: .table,
+                             position: .init(x: 10, y: 2), width: 2, depth: 2, rotation: 0)
+        try Operation.addFurniture(item).apply(to: &project)
+        let before = project
+        let fit = try XCTUnwrap(PlanViewport.fit(project: project, levelID: Level.groundID, width: 600, height: 400))
+        XCTAssertTrue(fit.fullyFits)
+        let left = 300 + fit.panX - 0.1 * 60 * fit.zoom
+        let right = 300 + fit.panX + 11 * 60 * fit.zoom
+        XCTAssertEqual(left, 20, accuracy: 1e-8)
+        XCTAssertEqual(right, 580, accuracy: 1e-8)
+        XCTAssertEqual(project, before)
+        XCTAssertNil(try PlanViewport.fit(project: Project(), levelID: Level.groundID, width: 600, height: 400))
+        XCTAssertNil(try PlanViewport.fit(project: project, levelID: Level.groundID, width: 20, height: 400))
+        XCTAssertThrowsError(try PlanViewport.fit(project: project, levelID: UUID(), width: 600, height: 400))
+    }
+    func testViewportReportsWhenMinimumZoomCannotFit() throws {
+        var project = Project()
+        try Operation.addWall(.init(x: 0, y: 0), .init(x: 1000, y: 0)).apply(to: &project)
+        let fit = try XCTUnwrap(PlanViewport.fit(project: project, levelID: Level.groundID, width: 400, height: 300))
+        XCTAssertFalse(fit.fullyFits)
+        XCTAssertEqual(fit.zoom, 0.35, accuracy: 1e-10)
+    }
     func testPlanPDFFurnitureParticipatesInFitCheck() throws {
         var project = Project()
         try Operation.addWall(.init(x: 0, y: 0), .init(x: 4, y: 0)).apply(to: &project)

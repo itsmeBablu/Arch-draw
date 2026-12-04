@@ -44,3 +44,5 @@ Room-scoped wall queries resolve a saved room label only when its wall IDs still
 IFC STEP strings must preserve supplementary Unicode scalars using X4 rather than UTF-16 surrogate pairs in X2; check round trips with an independent IFC reader.
 
 `WallGeometry.segments(for:)` derives rectangular 3D wall pieces from a validated wall, including opening sills and headers. Preserve model units and opening cutouts; it does not trim wall joins or model frames.
+
+`PlanViewport.fit` computes nonpersistent screen pan and zoom using the active level’s wall extents and furniture footprints. Preserve fixed model coordinates, report when minimum zoom cannot fit, and test far-away/oversized plans.

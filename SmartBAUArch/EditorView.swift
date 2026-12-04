@@ -10,6 +10,7 @@ struct EditorView: View {
     @State private var zoomAtGestureStart: CGFloat?
     @State private var pan: CGSize = .zero
     @State private var panAtStart: CGSize = .zero
+    @State private var canvasSize: CGSize = .zero
     @State private var snapping = true
     @State private var orthogonal = true
     @State private var show3D = false
@@ -97,7 +98,10 @@ struct EditorView: View {
                         Toggle("Ortho", isOn: $orthogonal).toggleStyle(.button).frame(minHeight: 44)
                         Spacer()
                         Button { zoom = max(0.35, zoom / 1.25) } label: { Label("Zoom out", systemImage: "minus.magnifyingglass").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle()) }.labelStyle(.iconOnly)
-                        Button { zoom = 1; pan = .zero; panAtStart = .zero } label: { Text("Reset view").font(.caption).frame(minHeight: 44).contentShape(Rectangle()) }
+                        Menu {
+                            Button("Fit drawing", action: fitDrawing)
+                            Button("Reset view") { zoom = 1; pan = .zero; panAtStart = .zero }
+                        } label: { Label("View options", systemImage: "viewfinder").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle()) }.labelStyle(.iconOnly)
                         Button { zoom = min(3, zoom * 1.25) } label: { Label("Zoom in", systemImage: "plus.magnifyingglass").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle()) }.labelStyle(.iconOnly)
                     }.padding(6).archFloatingSurface(cornerRadius: 12).padding(.horizontal, 10).padding(.bottom, 6)
                 }
@@ -430,6 +434,8 @@ struct EditorView: View {
                 }
             }
             .background(Color.gray.opacity(0.05)).contentShape(Rectangle())
+            .onAppear { canvasSize = geo.size }
+            .onChange(of: geo.size) { _, value in canvasSize = value }
             .accessibilityLabel("Floor plan canvas")
             .accessibilityHint("Use the drawing tools and properties controls to edit the plan.")
             .gesture(DragGesture(minimumDistance: (tool == .select || tool == .furnish) ? 0 : 3).onChanged { value in
@@ -481,6 +487,16 @@ struct EditorView: View {
         }
     }
     private var selectedFurniture: Furniture? { (store.project.furniture ?? []).first { $0.id == selectedFurnitureID && $0.levelID == activeLevelID } }
+    private func fitDrawing() {
+        do {
+            guard let fit = try PlanViewport.fit(project: store.project, levelID: activeLevelID,
+                                                 width: Double(canvasSize.width), height: Double(canvasSize.height)) else { return }
+            zoom = CGFloat(fit.zoom)
+            pan = CGSize(width: CGFloat(fit.panX), height: CGFloat(fit.panY))
+            panAtStart = pan
+            if !fit.fullyFits { store.message = "The drawing exceeds the minimum zoom; it cannot fit entirely in the view." }
+        } catch { store.message = error.localizedDescription }
+    }
     private func furnitureCorners(_ item: Furniture) -> [PlanPoint] {
         item.footprint
     }
