@@ -64,14 +64,8 @@ struct EditorView: View {
         NavigationStack {
             VStack(spacing: 0) {
                 HStack {
-                    if container.size.width < 800 {
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 4) { toolButtons }
-                        }
-                    } else {
-                        Text("Architecture").font(.subheadline.weight(.semibold)).padding(.horizontal, 10)
-                        Spacer()
-                    }
+                    Text("Architecture").font(.subheadline.weight(.semibold)).padding(.horizontal, 10)
+                    Spacer()
                     Picker("View", selection: $show3D) { Text("2D").tag(false); Text("3D").tag(true) }.pickerStyle(.segmented).frame(width: 100, height: 44)
                 }.padding(6).archFloatingSurface().padding(.horizontal, 10).padding(.top, 6)
                 HStack {
@@ -122,6 +116,11 @@ struct EditorView: View {
                             }
                         }
                     }
+                }
+                if container.size.width < 800 {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 4) { toolButtons }.padding(6)
+                    }.archFloatingSurface().padding(.horizontal, 10).padding(.bottom, 6)
                 }
             }
             .navigationTitle("SmartBAU Arch")
