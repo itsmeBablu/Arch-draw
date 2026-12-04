@@ -50,3 +50,5 @@ IFC STEP strings must preserve supplementary Unicode scalars using X4 rather tha
 Endpoint snapping takes precedence over optional grid and Ortho, including an exact match; use `endpointSnapCandidate` to distinguish a match from no candidate.
 
 Direct door/window placement uses `uniqueWallHit` and `Operation.placeOpening`. Reject ambiguous junction ties and invalid placement through the validated operation; do not silently pick a wall. Test hit projection, replay, overlap and undo before changing this path. Apple gesture behavior is unverified.
+
+Opening selection uses `uniqueOpeningHit`, which requires a unique host and unambiguous hosted span. Preserve rejection of touching-span ambiguity; swing-arc picking is not yet supported.

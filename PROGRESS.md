@@ -2,6 +2,11 @@
 
 Reviewed 2026-12-04. The user requested autonomous continued development; recheck Git status and tests when resuming. The next ten actions and a copyable prompt are in `NEXT_STEPS.md`.
 
+## 2026-12-04 — Opening selection
+
+- A core hit test selects an opening span only on a unique nearest host wall and rejects touching-edge ambiguity. `swift test` passed 94 tests on Linux (Swift 6.0.3).
+- The plan selects the opening and expands the wall inspector when its span is tapped; swing-arc hit testing is not implemented. This SwiftUI path is syntax-parsed only, not compiled or run on Apple platforms.
+
 ## 2026-12-04 — Direct opening placement
 
 - A core wall hit test projects a plan point to a unique wall and rejects junction ties. Explicit door/window placement uses the existing serialized opening-record operation, validates boundaries and overlap, and is undoable/replayable. `swift test` passed 93 tests on Linux (Swift 6.0.3).
@@ -29,7 +34,7 @@ Reviewed 2026-12-04. The user requested autonomous continued development; rechec
 
 ## Done and verified
 
-- Foundation-only core, model validation, history, migrations, save/load, editing operations, geometry and synthetic scan review: 93 Swift tests pass on Linux with Swift 6.0.3. See `NEXT_STEPS.md` for limits.
+- Foundation-only core, model validation, history, migrations, save/load, editing operations, geometry and synthetic scan review: 94 Swift tests pass on Linux with Swift 6.0.3. See `NEXT_STEPS.md` for limits.
 - Separate core/UI packages build on Linux, although conditional SwiftUI content is excluded. PDF, DXF and experimental IFC outputs have had limited independent-reader checks as documented in the README; ezdxf verified a rotated furniture footprint and Poppler opened the furniture-bearing PDF; IfcOpenShell checked nominal wall dimensions on the two-room example and a supplementary-Unicode project name.
 - Optional 10 cm grid snapping is core-tested and the control is written but not Apple-tested. Endpoint snapping takes precedence over grid and Ortho even when the pointer is exactly on an endpoint; the core is regression tested. A visual endpoint/grid marker during drawing is written but Apple interaction and accessibility remain unverified.
 - The active-level viewport fit calculation is tested for wall and furniture bounds and zoom limits; its menu is written but not Apple-tested.

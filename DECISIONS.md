@@ -15,3 +15,5 @@
 - **PDF room labels report detected centre-line faces only.** Reason: show useful derived areas without claiming net-area or complete topology coverage. A conservative bounded search can move labels inside a face to avoid walls, furniture, swing geometry and other room labels; it omits labels with a disclosure when it cannot find a candidate. Full annotation collision handling remains open.
 
 - **Direct opening tools require a unique wall hit.** Reason: do not silently select a host at an exactly ambiguous junction. Explicit placements use the existing validated opening-record operation and preserve the generated ID in the command.
+
+- **Opening selection uses the hosted span and a unique wall hit.** Reason: allow direct editing while avoiding ambiguous junction or touching-opening selection. Swing-arc picking is deferred.

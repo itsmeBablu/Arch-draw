@@ -19,6 +19,7 @@ struct EditorView: View {
     @State private var activeLevelID = Level.groundID
     @State private var furnitureKind: FurnitureKind = .sofa
     @State private var selectedFurnitureID: UUID?
+    @State private var selectedOpeningID: UUID?
     @State private var draggedFurnitureID: UUID?
     @State private var dragOffset: CGSize = .zero
     @State private var selectedRoomWallIDs: [UUID] = []
@@ -353,7 +354,7 @@ struct EditorView: View {
     }
     @ViewBuilder private var inspectorContent: some View {
         if let wall = store.selectedWall {
-            WallInspector(wall: wall, store: store).id(wall.id)
+            WallInspector(wall: wall, store: store, selectedOpeningID: $selectedOpeningID).id(wall.id)
         } else if let item = selectedFurniture {
             FurnitureInspector(item: item, store: store) { selectedFurnitureID = $0 }.id(item.id)
         } else if let room = selectedRoom {
@@ -407,7 +408,7 @@ struct EditorView: View {
                         let p = CGPoint(x: a.x + dx * (opening.offset-opening.width/2), y: a.y + dy * (opening.offset-opening.width/2))
                         let q = CGPoint(x: a.x + dx * (opening.offset+opening.width/2), y: a.y + dy * (opening.offset+opening.width/2))
                         var gap = Path(); gap.move(to: p); gap.addLine(to: q)
-                        context.stroke(gap, with: .color(opening.kind == .window ? .cyan : .orange), lineWidth: max(4, wall.thickness * scale))
+                        context.stroke(gap, with: .color(opening.id == selectedOpeningID && wall.id == store.selectedID ? .accentColor : (opening.kind == .window ? .cyan : .orange)), lineWidth: max(4, wall.thickness * scale))
                         if opening.kind != .window {
                             let arcPoints = doorSwingArc(wall: wall, opening: opening)
                             if let first = arcPoints.first, let last = arcPoints.last {
@@ -495,7 +496,11 @@ struct EditorView: View {
                         }
                     } else {
                         selectedFurnitureID = nil
-                        store.selectedID = store.project.walls(on: activeLevelID).reversed().first(where: { distance(p, to: $0) < Double(15 / scale) })?.id
+                        let walls = store.project.walls(on: activeLevelID)
+                        let opening = uniqueOpeningHit(at: p, walls: walls, tolerance: Double(15 / scale))
+                        selectedOpeningID = opening?.openingID
+                        if opening != nil { inspectorExpanded = true }
+                        store.selectedID = opening?.wallID ?? walls.reversed().first(where: { distance(p, to: $0) < Double(15 / scale) })?.id
                         selectedRoomWallIDs = store.selectedID == nil ? (store.project.detectedRooms(on: activeLevelID).first(where: { contains(p, polygon: $0.boundary) })?.wallIDs ?? []) : []
                     }
                     draggedFurnitureID = nil; dragOffset = .zero
@@ -506,7 +511,9 @@ struct EditorView: View {
                         store.message = "Tap a single wall away from a junction to place an opening."; return
                     }
                     let kind: OpeningKind = tool == .door ? .door : .window
-                    if store.perform(.placeOpening(wallID: hit.wallID, kind: kind, offset: hit.offset)) {
+                    let operation = Operation.placeOpening(wallID: hit.wallID, kind: kind, offset: hit.offset)
+                    if store.perform(operation) {
+                        if case let .insertOpeningRecord(_, opening) = operation { selectedOpeningID = opening.id }
                         store.selectedID = hit.wallID; selectedFurnitureID = nil; selectedRoomWallIDs = []; tool = .select
                     }
                 case .furnish:
@@ -672,7 +679,10 @@ struct WallInspector: View {
     @State private var splitDistance = ""
     @State private var moveX = "0"
     @State private var moveY = "0"
-    @State private var selectedOpeningID: UUID?
+    @Binding var selectedOpeningID: UUID?
+    init(wall: Wall, store: ProjectStore, selectedOpeningID: Binding<UUID?>) {
+        self.wall = wall; self.store = store; self._selectedOpeningID = selectedOpeningID
+    }
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Wall properties · metres").font(.headline)
@@ -727,7 +737,7 @@ struct WallInspector: View {
                     DoorInspector(wallID: wall.id, opening: opening, store: store).id(opening.id)
                 }
             }
-        }.padding(12).archFloatingSurface().padding(8).onAppear { refresh(); selectedOpeningID = wall.openings.first?.id }
+        }.padding(12).archFloatingSurface().padding(8).onAppear { refresh(); if !wall.openings.contains(where: { $0.id == selectedOpeningID }) { selectedOpeningID = wall.openings.first?.id } }
             .onChange(of: wall) { old, new in
                 refresh()
                 if new.openings.count > old.openings.count { selectedOpeningID = new.openings.last?.id }

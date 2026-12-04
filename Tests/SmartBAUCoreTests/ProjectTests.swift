@@ -495,6 +495,22 @@ final class ProjectTests: XCTestCase {
         XCTAssertEqual(projected.offset, 2.5, accuracy: 1e-8)
         XCTAssertEqual(projected.distance, 0.1, accuracy: 1e-8)
     }
+    func testOpeningHitSelectsOnlyHostedOpeningAndRejectsJunctions() throws {
+        let door = Opening(offset: 1.2, width: 0.9)
+        let window = Opening(kind: .window, offset: 3, width: 1.2, height: 1.4)
+        let wall = Wall(start: .init(x: 0, y: 0), end: .init(x: 5, y: 0), openings: [door, window])
+        let vertical = Wall(start: .init(x: 5, y: 0), end: .init(x: 5, y: 3))
+        let hit = try XCTUnwrap(uniqueOpeningHit(at: .init(x: 3.1, y: 0.05), walls: [wall, vertical], tolerance: 0.2))
+        XCTAssertEqual(hit.wallID, wall.id)
+        XCTAssertEqual(hit.openingID, window.id)
+        XCTAssertEqual(uniqueOpeningHit(at: .init(x: 1.2, y: 0), walls: [wall], tolerance: 0.2)?.openingID, door.id)
+        XCTAssertNil(uniqueOpeningHit(at: .init(x: 2, y: 0), walls: [wall], tolerance: 0.2))
+        XCTAssertNil(uniqueOpeningHit(at: .init(x: 5, y: 0), walls: [wall, vertical], tolerance: 0.2))
+        XCTAssertNil(uniqueOpeningHit(at: .init(x: 3, y: 1), walls: [wall], tolerance: 0.2))
+        // If imported records touch, a hit exactly at their shared edge is ambiguous.
+        let touching = Wall(start: .init(x: 0, y: 0), end: .init(x: 3, y: 0), openings: [Opening(offset: 0.5, width: 1), Opening(offset: 1.5, width: 1)])
+        XCTAssertNil(uniqueOpeningHit(at: .init(x: 1, y: 0), walls: [touching], tolerance: 0.2))
+    }
     func testExplicitOpeningPlacementIsValidatedReplayableAndUndoable() throws {
         var history = ProjectHistory()
         let wall = Wall(start: .init(x: 0, y: 0), end: .init(x: 4, y: 0))

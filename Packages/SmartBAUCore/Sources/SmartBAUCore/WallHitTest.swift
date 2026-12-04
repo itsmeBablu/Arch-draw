@@ -35,3 +35,18 @@ public extension Operation {
         return .insertOpeningRecord(wallID: wallID, opening: Opening(kind: kind, offset: offset, width: width, height: height))
     }
 }
+
+public struct OpeningHit: Equatable {
+    public let wallID: UUID
+    public let openingID: UUID
+}
+
+/// Picks an opening only when its host wall is the unique nearest wall and the
+/// projected point is inside the opening's extent. Does not pick the swing arc.
+public func uniqueOpeningHit(at point: PlanPoint, walls: [Wall], tolerance: Double) -> OpeningHit? {
+    guard let hit = uniqueWallHit(at: point, walls: walls, tolerance: tolerance),
+          let wall = walls.first(where: { $0.id == hit.wallID }) else { return nil }
+    let matches = wall.openings.filter { hit.offset >= $0.offset - $0.width / 2 && hit.offset <= $0.offset + $0.width / 2 }
+    guard matches.count == 1, let opening = matches.first else { return nil }
+    return OpeningHit(wallID: wall.id, openingID: opening.id)
+}
