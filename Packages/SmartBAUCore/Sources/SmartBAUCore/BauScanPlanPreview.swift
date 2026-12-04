@@ -8,13 +8,15 @@ public struct BauScanPlanProposal {
     public let warnings: [String]
     public let sourceName: String
     public let targetLevelName: String
+    public let existingWalls: [Wall]
     public var wallCount: Int { operations.reduce(0) { count, operation in if case .insertWall = operation { return count + 1 }; return count } }
     public var openingCount: Int { operations.reduce(0) { count, operation in if case .insertOpeningRecord = operation { return count + 1 }; return count } }
     private let baseProject: Project
 
-    fileprivate init(base: Project, proposed: Project, operations: [Operation], warnings: [String], sourceName: String, targetLevelName: String) {
+    fileprivate init(base: Project, proposed: Project, operations: [Operation], warnings: [String], sourceName: String, targetLevel: Level) {
         baseProject = base; proposedProject = proposed; self.operations = operations; self.warnings = warnings
-        self.sourceName = sourceName; self.targetLevelName = targetLevelName
+        self.sourceName = sourceName; targetLevelName = targetLevel.name
+        existingWalls = base.walls.filter { ($0.levelID ?? Level.groundID) == targetLevel.id }
     }
     public func apply(to history: inout ProjectHistory) throws {
         guard history.project == baseProject else { throw ProjectError.invalid("The project changed after scan review; create a new preview.") }
@@ -91,7 +93,7 @@ public enum BauScanPlanPreview {
             catch { warnings.append("Opening \(item.id) could not be represented and was omitted: \(error.localizedDescription)") }
         }
         return BauScanPlanProposal(base: project, proposed: proposed, operations: operations, warnings: warnings,
-                                   sourceName: source.name, targetLevelName: targetLevel.name)
+                                   sourceName: source.name, targetLevel: targetLevel)
     }
 
     private static func rejectUnknownGeometryFields(_ data: Data) throws {

@@ -89,6 +89,22 @@ final class ProjectTests: XCTestCase {
         XCTAssertThrowsError(try BauScanPlanPreview.preview(planJSON: extended, on: project, targetLevelID: Level.groundID))
         XCTAssertTrue(project.walls.isEmpty)
     }
+
+    func testScanReviewIncludesOnlyExistingWallsOnDestinationLevel() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let data = try Data(contentsOf: root.appendingPathComponent("Tests/Fixtures/BauScanPlanSynthetic.json"))
+        var project = Project()
+        let upper = Level(id: UUID(), name: "Upper", elevation: 3)
+        try Operation.addLevel(upper).apply(to: &project)
+        let groundWall = Wall(start: .init(x: 0, y: 0), end: .init(x: 2, y: 0))
+        let upperWall = Wall(start: .init(x: 0, y: 1), end: .init(x: 2, y: 1), levelID: upper.id)
+        try Operation.insertWall(groundWall).apply(to: &project)
+        try Operation.insertWall(upperWall).apply(to: &project)
+        let ground = try BauScanPlanPreview.preview(planJSON: data, on: project, targetLevelID: Level.groundID)
+        let upperPreview = try BauScanPlanPreview.preview(planJSON: data, on: project, targetLevelID: upper.id)
+        XCTAssertEqual(ground.existingWalls.map(\.id), [groundWall.id])
+        XCTAssertEqual(upperPreview.existingWalls.map(\.id), [upperWall.id])
+    }
     func testIFCGeneratedIdentitiesRemainStableAcrossReexport() throws {
         let project = try TwoRoomHouseExample.make()
         let reopened = try ProjectCodec.decode(ProjectCodec.encode(project))

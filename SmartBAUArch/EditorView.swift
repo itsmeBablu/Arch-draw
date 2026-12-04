@@ -256,7 +256,7 @@ struct EditorView: View {
                                 Text("Destination: \(proposal.targetLevelName)")
                                 Text("Proposed: \(proposal.wallCount) walls, \(proposal.openingCount) hosted openings")
                                 ScanProposalCanvas(proposal: proposal).frame(height: 220)
-                                Text("Schematic preview of proposed walls only; existing project geometry is not shown. Accent marks indicate openings.")
+                                Text("Schematic: grey = existing walls on this level; dark = proposed walls; accent = proposed openings. Overlaps are not resolved automatically.")
                                     .font(.caption).foregroundStyle(.secondary)
                                 Text("Review required").font(.headline)
                                 ForEach(Array(proposal.warnings.enumerated()), id: \.offset) { _, warning in
@@ -471,7 +471,7 @@ private struct ScanProposalCanvas: View {
             let walls: [Wall] = proposal.operations.compactMap { operation in
                 if case let .insertWall(wall) = operation { return wall }; return nil
             }
-            let points = walls.flatMap { [$0.start, $0.end] }
+            let points = (proposal.existingWalls + walls).flatMap { [$0.start, $0.end] }
             guard let minX = points.map(\.x).min(), let maxX = points.map(\.x).max(),
                   let minY = points.map(\.y).min(), let maxY = points.map(\.y).max() else { return }
             let spanX = max(maxX - minX, 0.2), spanY = max(maxY - minY, 0.2)
@@ -479,6 +479,10 @@ private struct ScanProposalCanvas: View {
             let scale = min(Double(max(size.width - 32, 1)) / spanX, Double(max(size.height - 32, 1)) / spanY)
             func point(_ p: PlanPoint) -> CGPoint {
                 CGPoint(x: 16 + (p.x - minX) * scale, y: 16 + (p.y - minY) * scale)
+            }
+            for wall in proposal.existingWalls {
+                var path = Path(); path.move(to: point(wall.start)); path.addLine(to: point(wall.end))
+                context.stroke(path, with: .color(.secondary.opacity(0.55)), lineWidth: CGFloat(max(2, min(8, wall.thickness * scale))))
             }
             for wall in walls {
                 var path = Path(); path.move(to: point(wall.start)); path.addLine(to: point(wall.end))
@@ -493,7 +497,7 @@ private struct ScanProposalCanvas: View {
                 path.addLine(to: point(at(opening.offset + opening.width / 2)))
                 context.stroke(path, with: .color(.accentColor), lineWidth: 4)
             }
-        }.accessibilityLabel("Schematic preview of proposed scan walls and openings")
+        }.accessibilityLabel("Schematic preview of existing walls and proposed scan walls and openings")
     }
 }
 

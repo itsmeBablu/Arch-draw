@@ -11,7 +11,7 @@ When changing persisted data, update the schema version, migrations, tests and f
 
 Project format 6 persists a project UUID. Legacy formats 1–5 acquire an ID on migration, which only becomes durable after saving; the Apple import path marks migrated projects unsaved. Preserve that identity through edits and save/reopen and validate it against entity IDs.
 
-`BauScanPlanPreview` follows the neutral FloorPlan inspected at Bau-Scan `f9ea6a1`, reflects its Y axis, requires an explicit destination level and applies a reviewed proposal only to the same unchanged project. The schematic review UI omits existing project geometry and is unverified on Apple platforms. Preserve warnings, reject unknown geometry fields and do not infer missing hosts. `BauScanRoomPackage` reads only a bounded neutral plan from a `.roomscan` directory; Apple picker behavior and real-scan compatibility are unverified, and `.housescan` is unsupported.
+`BauScanPlanPreview` follows the neutral FloorPlan inspected at Bau-Scan `f9ea6a1`, reflects its Y axis, requires an explicit destination level and applies a reviewed proposal only to the same unchanged project. The schematic review UI includes existing destination-level walls but is unverified on Apple platforms. Preserve warnings, reject unknown geometry fields and do not infer missing hosts. `BauScanRoomPackage` reads only a bounded neutral plan from a `.roomscan` directory; Apple picker behavior and real-scan compatibility are unverified, and `.housescan` is unsupported.
 
 For geometric calculations, test translation as well as shape: plans can be far from the origin. Compute polygon area and centroid relative to a local origin to avoid cancellation, but do not describe this as solving all floating-point or topology limitations.
 
