@@ -7,6 +7,35 @@ import Glibc
 #endif
 
 final class ProjectTests: XCTestCase {
+    func testRoomWallQueryRejectsStaleOrMissingRoom() throws {
+        var project = try StudioHouseExample.make()
+        let label = try XCTUnwrap(project.roomLabels?.first)
+        let walls = try ProjectTools.walls(forRoomLabelID: label.id, in: project)
+        XCTAssertEqual(Set(walls.map(\.id)), Set(label.wallIDs))
+        XCTAssertThrowsError(try ProjectTools.walls(forRoomLabelID: UUID(), in: project))
+        let wall = try XCTUnwrap(project.walls.first)
+        try Operation.moveWall(wall.id, dx: 0.3, dy: 0.2).apply(to: &project)
+        XCTAssertThrowsError(try ProjectTools.walls(forRoomLabelID: label.id, in: project))
+    }
+    func testWallThicknessIntentPreviewApplyUndoAndStaleGuard() throws {
+        var history = ProjectHistory()
+        try history.perform(.addWall(.init(x: 0, y: 0), .init(x: 4, y: 0)))
+        let before = history.project
+        let wall = try XCTUnwrap(before.walls.first)
+        let intent = ProjectIntent.setWallThickness(wallID: wall.id, metres: 0.24)
+        let encoded = try JSONEncoder().encode(intent)
+        let decoded = try JSONDecoder().decode(ProjectIntent.self, from: encoded)
+        let proposal = try ProjectProposal(intent: decoded, project: before)
+        XCTAssertEqual(history.project, before)
+        XCTAssertEqual(proposal.proposedProject.walls[0].thickness, 0.24, accuracy: 1e-10)
+        try proposal.apply(to: &history)
+        XCTAssertEqual(history.project, proposal.proposedProject)
+        history.undo(); XCTAssertEqual(history.project, before)
+        history.redo(); XCTAssertThrowsError(try proposal.apply(to: &history))
+        XCTAssertThrowsError(try ProjectProposal(intent: .setWallThickness(wallID: wall.id, metres: -1), project: before))
+        XCTAssertThrowsError(try ProjectProposal(intent: .setWallThickness(wallID: UUID(), metres: 0.24), project: before))
+    }
+
     func testBoundedHistoryRetainsRecentEditsAndInvalidatesRedo() throws {
         var history = ProjectHistory(historyLimit: 2)
         try history.perform(.renameProject("First"))

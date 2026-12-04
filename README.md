@@ -48,7 +48,7 @@ Requirements: Xcode 15 or newer and the iOS 17 / macOS 14 SDKs. In Terminal, fro
 open SmartBAUArch.xcodeproj
 ```
 
-Select the shared iOS or macOS app scheme and a simulator or Mac destination, then build and run. For a physical device, select your development team in Signing & Capabilities. Run the independent model tests with `swift test`. The checked-in Xcode project contains separate iOS and macOS app targets.
+In Xcode, select **SmartBAUArch-iOS**, choose an iPhone simulator, then Product → Build (⌘B) and Product → Run (⌘R). Repeat with an iPad simulator. Select **SmartBAUArch-macOS**, choose My Mac, then build and run. For a physical iPhone or iPad, connect the device and select a development team under Signing & Capabilities before choosing that destination. Exercise drawing, editing, 2D/3D, undo and save/reopen on each destination. Run the independent model tests from Terminal with `swift test`; the Xcode project does not currently have a dedicated app UI test target. These steps are instructions, not results from an Apple build. The checked-in project contains separate iOS and macOS app targets.
 
 Draw by dragging in 2D; switch to Select and tap a wall to edit its dimensions, add a door or window, edit its dimensions and position, or delete it. Use Pan to move the plan and pinch or use the zoom controls to change scale. Snap joins nearby endpoints and Ortho aligns nearly horizontal or vertical walls. Drag furniture in Select mode to move it. Switch to 3D and drag to orbit. Save As exports JSON; Open imports it. Undo/redo apply to edits during the current session. New and Open ask before discarding unsaved changes.
 
@@ -89,7 +89,7 @@ SwiftUI Canvas supplies the 2D drawing surface and the editor uses SwiftUI gestu
 
 ## Verification and remaining architecture
 
-On Linux with Swift 6.0.3, `swift test` passed 72 tests covering wall and opening validation, persistence, snapping, simple room areas, command replay, undo/redo and a synthetic Bau-Scan plan preview. These tests do not compile SwiftUI, SceneKit or either Apple app target. Xcode 15 or newer is required to build those targets and verify device behavior.
+On Linux with Swift 6.0.3, `swift test` passed 74 tests covering wall and opening validation, persistence, snapping, simple room areas, command replay, undo/redo and a synthetic Bau-Scan plan preview. These tests do not compile SwiftUI, SceneKit or either Apple app target. Xcode 15 or newer is required to build those targets and verify device behavior.
 
 The separate `Packages/SmartBAUCore` package groups model, geometry, codec, operations, history, and a summary query. `Packages/SmartBAUUI` provides reusable SwiftUI controls. Both Xcode app targets link these local packages; rendering and app state depend on the core, while the core has no Apple UI dependency. The root package is a test workspace for the two local packages. SceneKit renders the same walls and openings read by Canvas. Canvas is a system drawing abstraction, not a promise of direct Metal control; SceneKit uses Apple's graphics stack. Performance and the longer-term 3D framework choice require profiling on target hardware.
 
@@ -124,3 +124,5 @@ Use **Project → Open two-room example** or import `Examples/TwoRoomHouse.json`
 The core and UI packages each have their own `Package.swift` and can be built independently. On Linux, SwiftUI is unavailable, so the UI package builds only its conditional empty module; its controls and the Xcode package integration must be compiled and tested on Apple platforms.
 
 The [port map and architecture](docs/PORT_MAP_AND_ARCHITECTURE.md) combines the native-app brief with verified reference-repository observations and the M1–M6 roadmap.
+
+See [PROGRESS.md](PROGRESS.md), [DECISIONS.md](DECISIONS.md), [BLOCKERS.md](BLOCKERS.md), and [ROADMAP.md](ROADMAP.md) for current status and open work.

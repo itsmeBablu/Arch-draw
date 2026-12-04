@@ -1,0 +1,21 @@
+# Progress
+
+Reviewed 2026-12-04; recheck Git status and tests at the start of each session.
+
+## Done and verified
+
+- Foundation-only core, model validation, history, migrations, save/load, editing operations, geometry and synthetic scan review: 73 Swift tests pass on Linux with Swift 6.0.3. See `NEXT_STEPS.md` for limits.
+- Separate core/UI packages build on Linux, although conditional SwiftUI content is excluded. PDF, DXF and experimental IFC outputs have had limited independent-reader checks as documented in the README.
+- A compact Codable wall-thickness intent can be validated and previewed, then applied as one undoable edit only against the unchanged base project. A room-scoped wall query rejects labels that no longer match a detected face. No provider, language model, review UI or automatic approval is included.
+- Reference inspection, [port map](docs/PORT_MAP.md), [architecture](docs/ARCHITECTURE.md), [roadmap](ROADMAP.md), [decisions](DECISIONS.md) and [blockers](BLOCKERS.md) are recorded.
+
+## Written, not compiled
+
+- SwiftUI, SceneKit and Apple app targets are **written, not compiled or run** here. Device layouts, Apple Pencil, accessibility, file pickers, 3D rendering and Xcode package integration remain unverified. Linux parsing is not an Apple build.
+
+## Remaining
+
+- Build and run the actual iPhone, iPad and native Mac targets, fix errors, exercise M1 end to end and capture real screenshots.
+- Implement the native document lifecycle and complete adaptive tools and accessibility; validate real scan packages and interoperability.
+- Complete per-project styles, richer architecture, sheets, DWG/Fragments and the remaining M2–M6 roadmap. Additional AI-ready intents, richer room-scoped queries, deterministic skills and a reviewed UI remain open.
+- The complete product goal is not done. See [NEXT_STEPS.md](NEXT_STEPS.md) for the next ordered tasks and [BLOCKERS.md](BLOCKERS.md) for environment limits.

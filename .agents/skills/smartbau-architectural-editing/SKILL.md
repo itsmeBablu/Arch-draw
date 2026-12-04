@@ -23,7 +23,7 @@ Recovery sessions use an advisory sidecar lock around byte comparison and atomic
 
 `ProjectCodec` rejects unknown JSON fields to avoid silently discarding them. When adding persisted fields, update its supported-field checks along with the schema, migrations and compatibility tests; preserve source files on import errors.
 
-The initial PDF export is a schematic A4 1:100 vector plan with a five-metre, 50 mm calibration bar. Keep its scale fixed, reject drawings that do not fit, identify omitted content, and verify generated PDFs with an independent reader. The sheet displays project and level names using an built-in font with basic Latin-1 support; preserve the visible disclosure for replaced or shortened characters until genuine Unicode font support is implemented. Apple export UI and actual-size printing still require platform testing.
+The initial PDF export is a schematic A4 1:100 vector plan with a five-metre, 50 mm calibration bar. Keep its scale fixed, reject drawings that do not fit, identify omitted content, and verify generated PDFs with an independent reader. The sheet displays project and level names using a built-in font with basic Latin-1 support; preserve the visible disclosure for replaced or shortened characters until genuine Unicode font support is implemented. Apple export UI and actual-size printing still require platform testing.
 
 The opening and detected-room CSV schedules are derived from the validated model. The latter reports centre-line areas, never implies a complete room census, and identifies missing detections explicitly. Quote CSV fields and protect user-provided text that spreadsheet software might interpret as a formula; document any changes made to exported text.
 
@@ -36,3 +36,7 @@ Save completion belongs to an editing session and exported snapshot. Do not mark
 The model's reserved ground-level UUID is shared by all projects, so IFC uses the stable project-scoped `groundStoreyUUID` mapping. Site, building, void and relationship IDs also use fixed role-based mappings; collisions cancel export. Preserve the role values and mappings for future exports and verify uniqueness with an independent reader.
 
 History retains at most 100 undo snapshots by default (configurable for core clients); preserve transactional failure and redo invalidation semantics. The cap bounds snapshot count, not memory per snapshot; profile large projects.
+
+`ProjectProposal` is an explicit-ID, validated preview for one wall-thickness intent. Applying requires caller approval and an unchanged base project; do not infer targets or treat this as a complete AI interface.
+
+Room-scoped wall queries resolve a saved room label only when its wall IDs still match exactly one currently detected face; never infer a stale boundary.

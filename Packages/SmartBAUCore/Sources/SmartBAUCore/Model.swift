@@ -800,6 +800,19 @@ public enum ProjectTools {
         guard project.levels.contains(where: { $0.id == levelID }) else { throw ProjectError.invalid("Level no longer exists.") }
         return project.walls(on: levelID)
     }
+    /// Resolve a saved label only while its wall set still describes one detected face.
+    public static func walls(forRoomLabelID labelID: UUID, in project: Project) throws -> [Wall] {
+        try project.validate()
+        guard let label = project.roomLabels?.first(where: { $0.id == labelID }) else {
+            throw ProjectError.invalid("Room label no longer exists.")
+        }
+        let matches = project.detectedRooms(on: label.levelID).filter { Set($0.wallIDs) == Set(label.wallIDs) }
+        guard matches.count == 1, let room = matches.first else {
+            throw ProjectError.invalid("The saved room no longer matches a detected face.")
+        }
+        let ids = Set(room.wallIDs)
+        return project.walls(on: label.levelID).filter { ids.contains($0.id) }
+    }
     /// Preview never changes the input. Applying the same proposal to the same
     /// starting project produces the same result because entity IDs are in commands.
     public static func preview(_ operations: [Operation], on project: Project) throws -> Project {

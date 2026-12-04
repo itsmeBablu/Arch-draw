@@ -1,0 +1,9 @@
+# Decisions
+
+- **Native macOS target alongside iOS.** Reason: support native menus, shortcuts and windows. Alternative: Catalyst for more shared platform behavior. Both require an actual Apple build and UX evaluation.
+- **One pure-Swift core and one reusable UI package initially.** Reason: a coherent validated model and fewer premature package boundaries. Alternative: immediately split every domain into separate packages; reconsider when dependencies and tests justify it.
+- **Canvas and SceneKit prototypes.** Reason: native APIs allow a small shared-model slice. Alternatives: RealityKit or custom Metal; compare on real devices, capability and lifecycle before committing. Canvas is not a guarantee of direct GPU control.
+- **Per-project presentation styles.** Reason: the latest brief explicitly requests them. Alternative: per-user preferences; future work may add a user override, but persisted project styles need a tested schema migration and must not alter geometry.
+- **Explicit IDs for deterministic proposals.** Reason: avoid guessing an element from ambiguous language; validate preview, require caller approval and reject stale applications. Alternative: infer targets automatically; deferred until an interface can resolve ambiguity and review it.
+- **Retain 100 undo snapshots by default.** Reason: bound snapshot count while preserving atomic undo. Alternative: unbounded snapshots or inverse commands; profile memory, since snapshot sizes still vary with project size.
+- **DXF for the current AutoCAD-compatible preview; no renamed DWG or `.frag`.** Reason: format fidelity and transparent limitations. Alternative: a licensed/compatible genuine writer once independently verified.
