@@ -419,6 +419,8 @@ struct EditorView: View {
                 }
             }
             .background(Color.gray.opacity(0.05)).contentShape(Rectangle())
+            .accessibilityLabel("Floor plan canvas")
+            .accessibilityHint("Use the drawing tools and properties controls to edit the plan.")
             .gesture(DragGesture(minimumDistance: (tool == .select || tool == .furnish) ? 0 : 3).onChanged { value in
                 switch tool {
                 case .draw:
