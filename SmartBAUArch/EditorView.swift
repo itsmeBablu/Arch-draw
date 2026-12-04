@@ -54,6 +54,7 @@ struct EditorView: View {
     @State private var draftStart: CGPoint?
     @State private var draftEnd: CGPoint?
     @State private var draftSnapPoint: CGPoint?
+    @State private var draftSnapLabel = "Endpoint"
     private var scale: CGFloat { 60 * zoom }
     private enum PlanTool: String, CaseIterable {
         case select = "Select", draw = "Wall", pan = "Pan", furnish = "Furnish"
@@ -445,7 +446,7 @@ struct EditorView: View {
                 if let marker = draftSnapPoint {
                     let circle = Path(ellipseIn: CGRect(x: marker.x - 6, y: marker.y - 6, width: 12, height: 12))
                     context.fill(circle, with: .color(.accentColor))
-                    context.draw(Text("Endpoint").font(.caption2.weight(.semibold)).foregroundColor(.accentColor),
+                    context.draw(Text(draftSnapLabel).font(.caption2.weight(.semibold)).foregroundColor(.accentColor),
                                  at: CGPoint(x: marker.x, y: marker.y - 17))
                 }
             }
@@ -459,9 +460,14 @@ struct EditorView: View {
                 case .draw:
                     let start = snap(point(value.startLocation, origin))
                     let rawEnd = point(value.location, origin)
+                    let end = snapEnd(rawEnd, start: start)
                     draftStart = screen(start, origin)
-                    draftEnd = screen(snapEnd(rawEnd, start: start), origin)
-                    let candidate = snapping ? endpointSnapCandidate(rawEnd, walls: store.project.walls(on: activeLevelID), tolerance: Double(12 / scale)) : nil
+                    draftEnd = screen(end, origin)
+                    let tolerance = Double(12 / scale)
+                    let endpoint = snapping ? endpointSnapCandidate(rawEnd, walls: store.project.walls(on: activeLevelID), tolerance: tolerance) : nil
+                    let grid = snapping && gridSnapping ? gridSnapCandidate(rawEnd, spacing: 0.1, tolerance: tolerance) : nil
+                    let candidate = endpoint ?? (grid == end ? grid : nil)
+                    draftSnapLabel = endpoint == nil ? "Grid" : "Endpoint"
                     draftSnapPoint = candidate.map { screen($0, origin) }
                 case .pan:
                     pan = CGSize(width: panAtStart.width + value.translation.width, height: panAtStart.height + value.translation.height)
