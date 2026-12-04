@@ -9,3 +9,5 @@
 - **DXF for the current AutoCAD-compatible preview; no renamed DWG or `.frag`.** Reason: format fidelity and transparent limitations. Alternative: a licensed/compatible genuine writer once independently verified.
 
 - **DXF door swing uses a true 90° ARC and leaf line.** Reason: preserve the model’s hinge/swing in an AutoCAD-compatible 2D schematic. The opening marker remains on the door layer; frames and arbitrary opening angles remain future work.
+
+- **PDF door swings use the shared model geometry as 24-segment polylines.** Reason: keep the schematic preview consistent with the editor and include the actual rendered arc in fixed-scale page-fit checks. Actual-size printing and Apple rendering still require verification.

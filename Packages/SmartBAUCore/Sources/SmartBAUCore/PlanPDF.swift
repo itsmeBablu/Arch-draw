@@ -14,8 +14,11 @@ public enum PlanPDF {
         let walls = project.walls(on: levelID)
         guard !walls.isEmpty else { throw ProjectError.invalid("Add walls to this level before exporting a plan.") }
         let furniture = (project.furniture ?? []).filter { $0.levelID == levelID }
-        let points = furniture.flatMap(\.footprint)
-        // Include wall thickness and furniture in the fit check. Never rescale to fit.
+        let swingPoints = walls.flatMap { wall in
+            wall.openings.filter { $0.kind != .window }.flatMap { doorSwingArc(wall: wall, opening: $0, steps: 24) }
+        }
+        let points = furniture.flatMap(\.footprint) + swingPoints
+        // Include wall thickness, furniture and the rendered swing polylines. Never rescale to fit.
         let minX = min(walls.map { min($0.start.x, $0.end.x) - $0.thickness / 2 }.min()!, points.map(\.x).min() ?? .infinity)
         let maxX = max(walls.map { max($0.start.x, $0.end.x) + $0.thickness / 2 }.max()!, points.map(\.x).max() ?? -.infinity)
         let minY = min(walls.map { min($0.start.y, $0.end.y) - $0.thickness / 2 }.min()!, points.map(\.y).min() ?? .infinity)
@@ -53,7 +56,7 @@ public enum PlanPDF {
         var commands = "0 0 0 RG 0 0 0 rg\nBT /F1 13 Tf 36 566 Td (Project: \(projectName.0)) Tj ET\n"
         commands += "BT /F1 11 Tf 36 550 Td (Floor plan: \(levelName.0)) Tj ET\n"
         commands += "BT /F1 9 Tf 36 537 Td (A4 landscape - 1:100 - print at actual size) Tj ET\n"
-        commands += "BT /F1 8 Tf 36 526 Td (Schematic: walls, openings and furniture outlines; D = door, W = window) Tj ET\n"
+        commands += "BT /F1 8 Tf 36 526 Td (Schematic: walls, door swings, windows and furniture; D = door, W = window) Tj ET\n"
         if projectName.1 || levelName.1 {
             commands += "BT /F1 8 Tf 36 514 Td (Names shortened or unsupported characters replaced with ?) Tj ET\n"
         }
@@ -72,6 +75,15 @@ public enum PlanPDF {
                 let start = opening.offset - opening.width / 2, end = opening.offset + opening.width / 2
                 if start > previous { commands += line(previous, start, width: wall.thickness * pointsPerMetre) }
                 if opening.kind == .window { commands += line(start, end, width: 0.6) }
+                else {
+                    let arc = doorSwingArc(wall: wall, opening: opening, steps: 24)
+                    if let first = arc.first, let last = arc.last {
+                        let hinge = point(opening.hinge == .end ? end : start)
+                        commands += "% schematic door swing\n0.6 w [3 3] 0 d \(number(x(first.x))) \(number(y(first.y))) m "
+                        for vertex in arc.dropFirst() { commands += "\(number(x(vertex.x))) \(number(y(vertex.y))) l " }
+                        commands += "S [] 0 d\n0.8 w \(number(hinge.0)) \(number(hinge.1)) m \(number(x(last.x))) \(number(y(last.y))) l S\n"
+                    }
+                }
                 let midpoint = point(opening.offset)
                 let mark = opening.kind == .window ? "W" : "D"
                 commands += "BT /F1 7 Tf \(number(midpoint.0 + 2)) \(number(midpoint.1 + 3)) Td (\(mark)) Tj ET\n"

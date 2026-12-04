@@ -404,6 +404,33 @@ final class ProjectTests: XCTestCase {
         XCTAssertNil(IFCGlobalID.decode("short"))
         for _ in 0..<100 { let id = UUID(); XCTAssertEqual(IFCGlobalID.decode(IFCGlobalID.encode(id)), id) }
     }
+    func testPlanPDFIncludesDoorSwingAndChecksItsExtents() throws {
+        let door = Opening(swing: .right, offset: 2, width: 0.9)
+        let wall = Wall(start: .init(x: 0, y: 0), end: .init(x: 4, y: 0), openings: [door])
+        var history = ProjectHistory()
+        try history.perform(.insertWall(wall))
+        let text = try XCTUnwrap(String(data: PlanPDF.export(project: history.project, levelID: Level.groundID), encoding: .utf8))
+        XCTAssertEqual(text.components(separatedBy: "% schematic door swing").count - 1, 1)
+        XCTAssertTrue(text.contains("[3 3] 0 d"))
+        let item = Furniture(id: UUID(), levelID: Level.groundID, kind: .chair, position: .init(x: 2, y: 15.8), width: 0.2, depth: 0.2, rotation: 0)
+        try history.perform(.addFurniture(item))
+        // The wall and furniture fit, but the door swings beyond the sheet.
+        var withoutSwing = history.project
+        withoutSwing.walls[0].openings.removeAll()
+        XCTAssertNoThrow(try PlanPDF.export(project: withoutSwing, levelID: Level.groundID))
+        XCTAssertThrowsError(try PlanPDF.export(project: history.project, levelID: Level.groundID))
+    }
+    func testPlanPDFUsesDoorSwingForBothHingesAndSides() throws {
+        for hinge in DoorHinge.allCases {
+            for swing in DoorSwing.allCases {
+                let door = Opening(hinge: hinge, swing: swing, offset: 2, width: 0.9)
+                let wall = Wall(start: .init(x: 0, y: 0), end: .init(x: 3, y: 4), openings: [door])
+                var history = ProjectHistory(); try history.perform(.insertWall(wall))
+                let text = try XCTUnwrap(String(data: PlanPDF.export(project: history.project, levelID: Level.groundID), encoding: .utf8))
+                XCTAssertEqual(text.components(separatedBy: "% schematic door swing").count - 1, 1)
+            }
+        }
+    }
     func testPlanDXFContainsMetreUnitsAndHostedOpeningLayers() throws {
         let project = try TwoRoomHouseExample.make()
         let data = try PlanDXF.export(project: project, levelID: Level.groundID)
