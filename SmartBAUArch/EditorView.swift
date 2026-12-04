@@ -61,6 +61,7 @@ struct EditorView: View {
 
     var body: some View {
         GeometryReader { container in
+        let isLandscapeWorkspace = container.size.width >= 800 && container.size.width > container.size.height
         NavigationStack {
             VStack(spacing: 0) {
                 HStack {
@@ -98,16 +99,16 @@ struct EditorView: View {
                 }
                 GeometryReader { geometry in
                     HStack(alignment: .top, spacing: 0) {
-                        if container.size.width >= 800 {
+                        if isLandscapeWorkspace {
                             ScrollView(.vertical, showsIndicators: false) {
                                 VStack(alignment: .leading, spacing: 4) { toolButtons }
                                     .padding(6).archFloatingSurface()
                             }.fixedSize(horizontal: true, vertical: false).padding(.leading, 10).padding(.trailing, 6)
                         }
-                        if container.size.width >= 800 && hasSelection {
+                        if isLandscapeWorkspace && hasSelection {
                             drawingSurface
                             Divider()
-                            ScrollView { inspectorContent }.frame(width: 320).frame(maxHeight: .infinity, alignment: .top)
+                            ScrollView { inspectorContent }.frame(width: min(320, max(240, container.size.width * 0.32))).frame(maxHeight: .infinity, alignment: .top)
                         } else {
                             VStack(spacing: 0) {
                                 drawingSurface
@@ -117,7 +118,7 @@ struct EditorView: View {
                         }
                     }
                 }
-                if container.size.width < 800 {
+                if !isLandscapeWorkspace {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 4) { toolButtons }.padding(6)
                     }.archFloatingSurface().padding(.horizontal, 10).padding(.bottom, 6)

@@ -1,0 +1,9 @@
+# SmartBAU responsive reference
+
+Reviewed 2026-12-04 against private `try-bau/SmartBau` main `b5d5a41` and the live `https://try-bau.vercel.app/` desktop shell. The cloud browser showed a 3D viewport/WebGL render error that persisted after one retry. The visible shell and startup page could be inspected; the canvas and a live mobile viewport could not be verified in that browser. Do not treat this as an outage or as an Apple screenshot.
+
+Observed desktop shell: dark canvas area, yellow active controls, a left vertical tool rail, top properties/layout/materials/settings tabs, and a bottom floating draw/view command dock. The startup screen places recent local projects alongside a new/upload panel. A temporary empty project was created in the cloud browser for this inspection.
+
+Source evidence: `apps/web/src/styles/globals.css` contains compact tablet rules, a right-side properties panel in landscape, a bottom panel in portrait, horizontally scrolling tool ribbons, and a yellow portrait-drawer grip. `apps/web/lib/useMobileLandscapeDockLayout.ts` measures available viewport height and accounts for orientation and safe insets. `apps/web/components/layout/MobileCornerMenu.tsx` describes a mobile bottom-right glass menu. These source observations do not prove live mobile behavior in this environment.
+
+Native direction: share one model and tool state; keep a compact scrollable bottom tool bar and bottom inspector in portrait/narrow layouts; use a vertical rail and a bounded side inspector in sufficiently wide landscape; preserve touch targets and native safe areas; use Bau-Scan family colors and adaptive material surfaces. The native implementation is an early approximation: there is no draggable drawer grip, configurable dock, complete web tool set, or verified responsive Apple build. See `previews/smartbau-glass-direction.svg` for a proposed illustration, not a screenshot.
