@@ -531,7 +531,7 @@ struct FurnitureInspector: View {
                 }
                 Button("Delete", role: .destructive) { store.perform(.deleteFurniture(item.id)) }
             }
-        }.padding(12).background(.bar).onAppear(perform: refresh).onChange(of: item) { _, _ in refresh() }
+        }.padding(12).archFloatingSurface().padding(8).onAppear(perform: refresh).onChange(of: item) { _, _ in refresh() }
     }
     private func field(_ label: String, _ value: Binding<String>) -> some View {
         ArchLabeledField(label, text: value, maximumWidth: nil)
@@ -557,7 +557,7 @@ struct RoomInspector: View {
             Button("Rename") {
                 store.perform(.renameRoom(RoomLabel(id: label?.id ?? UUID(), levelID: levelID, wallIDs: room.wallIDs, name: name)))
             }
-        }.padding(12).background(.bar).onAppear { name = label?.name ?? "" }
+        }.padding(12).archFloatingSurface().padding(8).onAppear { name = label?.name ?? "" }
     }
 }
 
@@ -625,7 +625,7 @@ struct WallInspector: View {
                     DoorInspector(wallID: wall.id, opening: opening, store: store).id(opening.id)
                 }
             }
-        }.padding(12).background(.bar).onAppear { refresh(); selectedOpeningID = wall.openings.first?.id }
+        }.padding(12).archFloatingSurface().padding(8).onAppear { refresh(); selectedOpeningID = wall.openings.first?.id }
             .onChange(of: wall) { old, new in
                 refresh()
                 if new.openings.count > old.openings.count { selectedOpeningID = new.openings.last?.id }
