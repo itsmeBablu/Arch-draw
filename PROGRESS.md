@@ -2,9 +2,14 @@
 
 Reviewed 2026-12-04. The user requested stopping after publishing the handoff; when asked to resume, recheck Git status and tests. The next ten actions and a copyable prompt are in `NEXT_STEPS.md`.
 
+## 2026-12-04 — DXF door swing geometry
+
+- DXF door entities now include a schematic 90° arc and leaf matching the core hinge and swing, in addition to the opening marker. `swift test` passed 85 tests on Linux (Swift 6.0.3).
+- `Tools/GenerateDXFChecks.swift` and `Tools/check_dxf_export.py` generated and independently audited 16 translated and rotated cases with `ezdxf` 1.4.5; arc endpoints, radius, sweep, leaf, units and parser audit passed. AutoCAD, the Apple export flow and visual rendering remain unverified. PDF and IFC door representations are unchanged.
+
 ## Done and verified
 
-- Foundation-only core, model validation, history, migrations, save/load, editing operations, geometry and synthetic scan review: 84 Swift tests pass on Linux with Swift 6.0.3. See `NEXT_STEPS.md` for limits.
+- Foundation-only core, model validation, history, migrations, save/load, editing operations, geometry and synthetic scan review: 85 Swift tests pass on Linux with Swift 6.0.3. See `NEXT_STEPS.md` for limits.
 - Separate core/UI packages build on Linux, although conditional SwiftUI content is excluded. PDF, DXF and experimental IFC outputs have had limited independent-reader checks as documented in the README; ezdxf verified a rotated furniture footprint and Poppler opened the furniture-bearing PDF; IfcOpenShell checked nominal wall dimensions on the two-room example and a supplementary-Unicode project name.
 - Optional 10 cm grid snapping is core-tested and the control is written but not Apple-tested. Endpoint snapping takes precedence over grid and Ortho even when the pointer is exactly on an endpoint; the core is regression tested. A visual endpoint/grid marker during drawing is written but Apple interaction and accessibility remain unverified.
 - The active-level viewport fit calculation is tested for wall and furniture bounds and zoom limits; its menu is written but not Apple-tested.

@@ -27,7 +27,7 @@ The initial PDF export is a schematic A4 1:100 vector plan with a five-metre, 50
 
 The opening and detected-room CSV schedules are derived from the validated model. The latter reports centre-line areas, never implies a complete room census, and identifies missing detections explicitly. Quote CSV fields and protect user-provided text that spreadsheet software might interpret as a formula; document any changes made to exported text.
 
-The initial 2D DXF is schematic, uses metre units and separate wall/door/window/furniture layers, and does not provide trimmed joins or BIM entities. Furniture footprints are schematic rectangles using shared model geometry. Keep formats accurately labelled and validate with an independent DXF parser; AutoCAD and Apple export verification remain necessary.
+The initial 2D DXF is schematic, uses metre units and separate wall/door/window/furniture layers, and does not provide trimmed joins or BIM entities. Furniture footprints are schematic rectangles using shared model geometry. Door swing uses a 90° ARC and leaf line; preserve hinge/swing orientation and verify all combinations with `Tools/check_dxf_export.py` and its generator. Keep formats accurately labelled and validate with an independent DXF parser; AutoCAD and Apple export verification remain necessary.
 
 Save completion belongs to an editing session and exported snapshot. Do not mark a replacement project as saved when an older asynchronous export finishes; recovered drafts must remain unsaved until explicitly exported.
 

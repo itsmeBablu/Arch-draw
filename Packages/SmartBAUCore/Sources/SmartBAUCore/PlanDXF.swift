@@ -32,6 +32,25 @@ public enum PlanDXF {
                 let start = opening.offset - opening.width / 2, end = opening.offset + opening.width / 2
                 if start > previous { dxf += rectangle(previous, start) }
                 dxf += line(point(start), point(end), layer: opening.kind == .window ? "WINDOWS" : "DOORS")
+                if opening.kind != .window {
+                    // DXF ARC is counterclockwise in plan coordinates. Reverse the
+                    // angle endpoints for a clockwise model swing; the geometry is
+                    // identical even though the direction of the arc is not encoded.
+                    let hinge = point(opening.hinge == .end ? end : start)
+                    let swing = doorSwingArc(wall: wall, opening: opening, steps: 1)
+                    if let closed = swing.first, let open = swing.last {
+                        func angle(_ point: PlanPoint) -> Double {
+                            let degrees = atan2(point.y - hinge.y, point.x - hinge.x) * 180 / .pi
+                            return degrees < 0 ? degrees + 360 : degrees
+                        }
+                        let closedAngle = angle(closed), openAngle = angle(open)
+                        let cross = (closed.x - hinge.x) * (open.y - hinge.y) - (closed.y - hinge.y) * (open.x - hinge.x)
+                        let startAngle = cross >= 0 ? closedAngle : openAngle
+                        let endAngle = cross >= 0 ? openAngle : closedAngle
+                        dxf += line(hinge, open, layer: "DOORS")
+                        dxf += "0\nARC\n8\nDOORS\n10\n\(number(hinge.x))\n20\n\(number(hinge.y))\n30\n0.0\n40\n\(number(opening.width))\n50\n\(number(startAngle))\n51\n\(number(endAngle))\n"
+                    }
+                }
                 previous = end
             }
             if previous < wall.length { dxf += rectangle(previous, wall.length) }

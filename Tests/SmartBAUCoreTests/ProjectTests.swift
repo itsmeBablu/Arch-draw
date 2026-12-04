@@ -410,10 +410,36 @@ final class ProjectTests: XCTestCase {
         let text = try XCTUnwrap(String(data: data, encoding: .utf8))
         XCTAssertTrue(text.contains("9\n$INSUNITS\n70\n6\n"))
         XCTAssertTrue(text.contains("0\nLINE\n8\nDOORS\n"))
+        XCTAssertTrue(text.contains("0\nARC\n8\nDOORS\n"))
         XCTAssertTrue(text.contains("0\nLINE\n8\nWINDOWS\n"))
         XCTAssertTrue(text.hasSuffix("0\nEOF\n"))
         XCTAssertThrowsError(try PlanDXF.export(project: project, levelID: UUID()))
         XCTAssertThrowsError(try PlanDXF.export(project: Project(), levelID: Level.groundID))
+    }
+    func testDXFDoorSwingArcsMatchModelForBothHingesAndSides() throws {
+        for hinge in DoorHinge.allCases {
+            for swing in DoorSwing.allCases {
+                let opening = Opening(hinge: hinge, swing: swing, offset: 2, width: 0.9)
+                let wall = Wall(start: .init(x: 100, y: -50), end: .init(x: 104, y: -47), openings: [opening])
+                var history = ProjectHistory()
+                try history.perform(.insertWall(wall))
+                let text = try XCTUnwrap(String(data: PlanDXF.export(project: history.project, levelID: Level.groundID), encoding: .utf8))
+                let marker = "0\nARC\n8\nDOORS\n"
+                let after = try XCTUnwrap(text.components(separatedBy: marker).dropFirst().first)
+                let tokens = after.components(separatedBy: "\n")
+                var fields: [String: Double] = [:]
+                for i in stride(from: 0, to: min(tokens.count - 1, 14), by: 2) { fields[tokens[i]] = Double(tokens[i + 1]) }
+                let cx = try XCTUnwrap(fields["10"]), cy = try XCTUnwrap(fields["20"]), radius = try XCTUnwrap(fields["40"])
+                let first = try XCTUnwrap(fields["50"]) * .pi / 180, last = try XCTUnwrap(fields["51"]) * .pi / 180
+                XCTAssertEqual(radius, opening.width, accuracy: 1e-8)
+                let arcEnds = [PlanPoint(x: cx + radius * cos(first), y: cy + radius * sin(first)), PlanPoint(x: cx + radius * cos(last), y: cy + radius * sin(last))]
+                let expected = doorSwingArc(wall: wall, opening: opening, steps: 1)
+                XCTAssertEqual(expected.count, 2)
+                for endpoint in expected { XCTAssertTrue(arcEnds.contains { $0.distance(to: endpoint) < 1e-6 }) }
+                let sweep = (last - first + 2 * .pi).truncatingRemainder(dividingBy: 2 * .pi)
+                XCTAssertEqual(sweep, .pi / 2, accuracy: 1e-6)
+            }
+        }
     }
     func testSaveStateDoesNotMarkReplacementProjectSavedFromStaleExport() throws {
         let empty = Project()

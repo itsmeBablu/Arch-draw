@@ -7,3 +7,5 @@
 - **Explicit IDs for deterministic proposals.** Reason: avoid guessing an element from ambiguous language; validate preview, require caller approval and reject stale applications. Alternative: infer targets automatically; deferred until an interface can resolve ambiguity and review it.
 - **Retain 100 undo snapshots by default.** Reason: bound snapshot count while preserving atomic undo. Alternative: unbounded snapshots or inverse commands; profile memory, since snapshot sizes still vary with project size.
 - **DXF for the current AutoCAD-compatible preview; no renamed DWG or `.frag`.** Reason: format fidelity and transparent limitations. Alternative: a licensed/compatible genuine writer once independently verified.
+
+- **DXF door swing uses a true 90° ARC and leaf line.** Reason: preserve the model’s hinge/swing in an AutoCAD-compatible 2D schematic. The opening marker remains on the door layer; frames and arbitrary opening angles remain future work.
