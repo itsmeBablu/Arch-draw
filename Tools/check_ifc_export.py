@@ -26,6 +26,7 @@ ifcopenshell.validate.validate(model, logger)
 if logger.statements:
     raise SystemExit(f"IFC attribute validation failed: {logger.statements}")
 assert model.schema == "IFC4"
+assert model.by_type("IfcProject")[0].Name == project["name"], "Project name changed during IFC round trip"
 root_ids = [item.GlobalId for item in model.by_type("IfcRoot")]
 assert len(root_ids) == len(set(root_ids)), "Duplicate IFC GlobalIds"
 if "id" in project:

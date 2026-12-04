@@ -47,9 +47,14 @@ public enum IFCExport {
             return guid(id)
         }
         func text(_ value: String) -> String {
-            // STEP extended encoding preserves Unicode and avoids quoting ambiguity.
-            let hex = value.utf16.map { String(format: "%04X", $0) }.joined()
-            return "'\\X2\\\(hex)\\X0\\'"
+            // STEP X2 encodes BMP code points, while X4 encodes supplementary
+            // code points as full 32-bit values rather than UTF-16 surrogates.
+            let encoded = value.unicodeScalars.map { scalar in
+                scalar.value <= 0xFFFF
+                    ? "\\X2\\\(String(format: "%04X", scalar.value))\\X0\\"
+                    : "\\X4\\\(String(format: "%08X", scalar.value))\\X0\\"
+            }.joined()
+            return "'\(encoded)'"
         }
         func num(_ value: Double) -> String { String(format: "%.9f", locale: Locale(identifier: "en_US_POSIX"), value) }
         func point(_ x: Double, _ y: Double, _ z: Double) -> String { add("IFCCARTESIANPOINT((\(num(x)),\(num(y)),\(num(z))))") }

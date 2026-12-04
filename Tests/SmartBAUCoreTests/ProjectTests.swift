@@ -7,6 +7,14 @@ import Glibc
 #endif
 
 final class ProjectTests: XCTestCase {
+    func testIFCEncodesSupplementaryUnicodeAsFullCodePoints() throws {
+        var project = Project()
+        try Operation.renameProject("Maison 🏠 Süd").apply(to: &project)
+        try Operation.addWall(.init(x: 0, y: 0), .init(x: 4, y: 0)).apply(to: &project)
+        let text = try XCTUnwrap(String(data: IFCExport.preview(project: project).data, encoding: .utf8))
+        XCTAssertTrue(text.contains("\\X4\\0001F3E0\\X0\\"))
+        XCTAssertFalse(text.contains("D83CDFe0".uppercased()))
+    }
     func testRoomDoorProposalRequiresBoundaryAndFitsHost() throws {
         let project = try StudioHouseExample.make()
         let label = try XCTUnwrap(project.roomLabels?.first)

@@ -40,3 +40,5 @@ History retains at most 100 undo snapshots by default (configurable for core cli
 `ProjectProposal` is an explicit-ID, validated preview for wall-thickness and room-door intents. Applying requires caller approval and an unchanged base project; do not infer targets or treat this as a complete AI interface.
 
 Room-scoped wall queries resolve a saved room label only when its wall IDs still match exactly one currently detected face; never infer a stale boundary.
+
+IFC STEP strings must preserve supplementary Unicode scalars using X4 rather than UTF-16 surrogate pairs in X2; check round trips with an independent IFC reader.
