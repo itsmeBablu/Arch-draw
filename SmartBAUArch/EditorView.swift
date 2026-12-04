@@ -692,15 +692,9 @@ private func makeScene(project: Project) -> SCNScene {
             node.position = SCNVector3(Float(wall.start.x + dx*middle), Float(elevation + (bottom+top)/2), Float(wall.start.y + dz*middle))
             node.eulerAngles.y = Float(-atan2(dz, dx)); scene.rootNode.addChildNode(node)
         }
-        var cursor = 0.0
-        for opening in wall.openings.sorted(by: { $0.offset < $1.offset }) {
-            let a = opening.offset - opening.width / 2, b = opening.offset + opening.width / 2
-            segment(cursor, a, 0, wall.height)
-            segment(a, b, 0, opening.sillHeight)
-            segment(a, b, opening.sillHeight + opening.height, wall.height)
-            cursor = b
+        for solid in WallGeometry.segments(for: wall) {
+            segment(solid.start, solid.end, solid.bottom, solid.top)
         }
-        segment(cursor, wall.length, 0, wall.height)
     }
     for item in project.furniture ?? [] {
         let elevation = project.levels.first(where: { $0.id == item.levelID })?.elevation ?? 0

@@ -7,6 +7,21 @@ import Glibc
 #endif
 
 final class ProjectTests: XCTestCase {
+    func testWallGeometryProducesOpeningAwareSegments() throws {
+        var project = Project()
+        let wall = Wall(start: .init(x: 0, y: 0), end: .init(x: 5, y: 0), height: 3, thickness: 0.2,
+                        openings: [Opening(kind: .window, storedSillHeight: 0.8, offset: 3, width: 1, height: 1.2),
+                                   Opening(kind: .door, offset: 0.75, width: 0.9, height: 2.1)])
+        try Operation.insertWall(wall).apply(to: &project)
+        let segments = WallGeometry.segments(for: wall)
+        XCTAssertTrue(segments.contains(WallSolidSegment(start: 2.5, end: 3.5, bottom: 0, top: 0.8)))
+        XCTAssertTrue(segments.contains(WallSolidSegment(start: 2.5, end: 3.5, bottom: 2, top: 3)))
+        let volume = segments.reduce(0.0) { $0 + ($1.end - $1.start) * ($1.top - $1.bottom) * wall.thickness }
+        let expectedVolume: Double = 2.382
+        XCTAssertEqual(volume, expectedVolume, accuracy: 1e-10)
+        XCTAssertEqual(WallGeometry.segments(for: Wall(start: .init(x: 0, y: 0), end: .init(x: 2, y: 0))), [WallSolidSegment(start: 0, end: 2, bottom: 0, top: 3)])
+    }
+
     func testIFCEncodesSupplementaryUnicodeAsFullCodePoints() throws {
         var project = Project()
         try Operation.renameProject("Maison 🏠 Süd").apply(to: &project)

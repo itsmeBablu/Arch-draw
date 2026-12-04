@@ -42,3 +42,5 @@ History retains at most 100 undo snapshots by default (configurable for core cli
 Room-scoped wall queries resolve a saved room label only when its wall IDs still match exactly one currently detected face; never infer a stale boundary.
 
 IFC STEP strings must preserve supplementary Unicode scalars using X4 rather than UTF-16 surrogate pairs in X2; check round trips with an independent IFC reader.
+
+`WallGeometry.segments(for:)` derives rectangular 3D wall pieces from a validated wall, including opening sills and headers. Preserve model units and opening cutouts; it does not trim wall joins or model frames.
