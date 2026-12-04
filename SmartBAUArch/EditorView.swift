@@ -518,7 +518,7 @@ struct FurnitureInspector: View {
     var body: some View {
         VStack(alignment: .leading) {
             Text(item.kind.rawValue.capitalized + " · metres and degrees").font(.headline)
-            HStack {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 8)], alignment: .leading, spacing: 8) {
                 field("X", $x); field("Y", $y); field("Width", $width); field("Depth", $depth); field("Angle", $angle)
             }
             HStack {
@@ -574,13 +574,13 @@ struct WallInspector: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Wall properties · metres").font(.headline)
-            HStack {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 8)], alignment: .leading, spacing: 8) {
                 field("Length", text: $length); field("Height", text: $height); field("Thickness", text: $thickness)
-                Button("Apply") {
-                    guard let l = Double(length), let h = Double(height), let t = Double(thickness) else { store.message = "Enter numeric dimensions using a decimal point."; return }
-                    store.perform(.updateWall(wall.id, length: l, height: h, thickness: t))
-                }
             }
+            Button("Apply") {
+                guard let l = Double(length), let h = Double(height), let t = Double(thickness) else { store.message = "Enter numeric dimensions using a decimal point."; return }
+                store.perform(.updateWall(wall.id, length: l, height: h, thickness: t))
+            }.frame(minHeight: 44)
             HStack {
                 Button("Add door") { store.perform(.addDoor(wall.id)) }
                 Button("Add window") { store.perform(.addWindow(wall.id)) }
@@ -653,17 +653,17 @@ struct DoorInspector: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("\(opening.kind == .window ? "Window" : "Door") · distance from wall start to centre, metres").font(.caption)
-            HStack {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 8)], alignment: .leading, spacing: 8) {
                 field("Position", text: $offset)
                 field("Width", text: $width)
                 field("Height", text: $height)
-                Button("Apply") {
-                    guard let o = Double(offset), let w = Double(width), let h = Double(height), let sillValue = Double(sill) else {
-                        store.message = "Enter numeric dimensions using a decimal point."; return
-                    }
-                    store.perform(.configureOpening(wallID: wallID, openingID: opening.id, offset: o, width: w, height: h, sill: opening.kind == .window ? sillValue : 0, hinge: hinge, swing: swing))
-                }
             }
+            Button("Apply") {
+                guard let o = Double(offset), let w = Double(width), let h = Double(height), let sillValue = Double(sill) else {
+                    store.message = "Enter numeric dimensions using a decimal point."; return
+                }
+                store.perform(.configureOpening(wallID: wallID, openingID: opening.id, offset: o, width: w, height: h, sill: opening.kind == .window ? sillValue : 0, hinge: hinge, swing: swing))
+            }.frame(minHeight: 44)
             if opening.kind == .window {
                 field("Sill height", text: $sill)
             } else {
