@@ -19,6 +19,7 @@ struct EditorView: View {
     @State private var draggedFurnitureID: UUID?
     @State private var dragOffset: CGSize = .zero
     @State private var selectedRoomWallIDs: [UUID] = []
+    @State private var inspectorExpanded = true
     @State private var addingLevel = false
     @State private var editingLevel = false
     @State private var deletingLevel = false
@@ -112,7 +113,19 @@ struct EditorView: View {
                         } else {
                             VStack(spacing: 0) {
                                 drawingSurface
-                                if hasSelection { ScrollView { inspectorContent }.frame(maxHeight: min(260, geometry.size.height * 0.45)) }
+                                if hasSelection {
+                                    Button { inspectorExpanded.toggle() } label: {
+                                        HStack {
+                                            Text("Properties").font(.subheadline.weight(.semibold))
+                                            Spacer()
+                                            Image(systemName: inspectorExpanded ? "chevron.down" : "chevron.up")
+                                        }.padding(.horizontal, 12).frame(minHeight: 44).contentShape(Rectangle())
+                                    }.buttonStyle(.plain)
+                                        .accessibilityValue(inspectorExpanded ? "Expanded" : "Collapsed")
+                                    if inspectorExpanded {
+                                        ScrollView { inspectorContent }.frame(maxHeight: min(260, geometry.size.height * 0.45))
+                                    }
+                                }
                                 else { inspectorContent }
                             }
                         }
@@ -126,6 +139,9 @@ struct EditorView: View {
             }
             .navigationTitle("SmartBAU Arch")
             .tint(Color("AccentColor"))
+            .onChange(of: store.selectedID) { _, value in if value != nil { inspectorExpanded = true } }
+            .onChange(of: selectedFurnitureID) { _, value in if value != nil { inspectorExpanded = true } }
+            .onChange(of: selectedRoomWallIDs) { _, value in if !value.isEmpty { inspectorExpanded = true } }
             .onChange(of: store.project) { _, project in
                 if !project.levels.contains(where: { $0.id == activeLevelID }) { activeLevelID = Level.groundID }
                 if selectedRoom == nil { selectedRoomWallIDs = [] }
