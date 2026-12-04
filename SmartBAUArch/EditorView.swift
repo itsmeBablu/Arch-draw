@@ -12,6 +12,7 @@ struct EditorView: View {
     @State private var panAtStart: CGSize = .zero
     @State private var canvasSize: CGSize = .zero
     @State private var snapping = true
+    @State private var gridSnapping = false
     @State private var orthogonal = true
     @State private var show3D = false
     @State private var scene = makeScene(project: Project())
@@ -105,6 +106,8 @@ struct EditorView: View {
                         Menu {
                             Button("Fit drawing", action: fitDrawing)
                             Button("Reset view") { zoom = 1; pan = .zero; panAtStart = .zero }
+                            Toggle("10 cm grid snap", isOn: $gridSnapping)
+                            Text("Grid snapping uses the Snap toggle.")
                         } label: { Label("View options", systemImage: "viewfinder").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle()) }.labelStyle(.iconOnly)
                         Button { zoom = min(3, zoom * 1.25) } label: { Label("Zoom in", systemImage: "plus.magnifyingglass").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle()) }.labelStyle(.iconOnly)
                     }.padding(6).archFloatingSurface(cornerRadius: 12).padding(.horizontal, 10).padding(.bottom, 6)
@@ -529,10 +532,16 @@ struct EditorView: View {
         }
         return inside
     }
-    private func snap(_ p: PlanPoint) -> PlanPoint { snapping ? snappedEndpoint(p, walls: store.project.walls(on: activeLevelID), tolerance: Double(12 / scale)) : p }
+    private func snap(_ p: PlanPoint) -> PlanPoint {
+        guard snapping else { return p }
+        let tolerance = Double(12 / scale)
+        return endpointSnapCandidate(p, walls: store.project.walls(on: activeLevelID), tolerance: tolerance)
+            ?? (gridSnapping ? gridSnapCandidate(p, spacing: 0.1, tolerance: tolerance) : nil) ?? p
+    }
     private func snapEnd(_ point: PlanPoint, start: PlanPoint) -> PlanPoint {
         drawingEndpoint(point, from: start, walls: store.project.walls(on: activeLevelID),
-                        tolerance: Double(12 / scale), snapping: snapping, orthogonal: orthogonal)
+                        tolerance: Double(12 / scale), snapping: snapping, orthogonal: orthogonal,
+                        gridSpacing: gridSnapping ? 0.1 : nil)
     }
     private func screen(_ p: PlanPoint, _ origin: CGPoint) -> CGPoint { CGPoint(x: origin.x + p.x * scale, y: origin.y + p.y * scale) }
     private func point(_ p: CGPoint, _ origin: CGPoint) -> PlanPoint { PlanPoint(x: (p.x-origin.x)/scale, y: (p.y-origin.y)/scale) }

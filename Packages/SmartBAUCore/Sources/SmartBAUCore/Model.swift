@@ -446,11 +446,22 @@ public func endpointSnapCandidate(_ point: PlanPoint, walls: [Wall], tolerance: 
     return nearest
 }
 
+/// Nearest grid intersection within the given plan-space tolerance.
+public func gridSnapCandidate(_ point: PlanPoint, spacing: Double, tolerance: Double) -> PlanPoint? {
+    guard point.x.isFinite, point.y.isFinite, spacing.isFinite, spacing > 0, tolerance.isFinite, tolerance > 0 else { return nil }
+    let x = (point.x / spacing).rounded() * spacing
+    let y = (point.y / spacing).rounded() * spacing
+    guard x.isFinite, y.isFinite else { return nil }
+    let candidate = PlanPoint(x: x, y: y)
+    return point.distance(to: candidate) <= tolerance ? candidate : nil
+}
+
 /// An endpoint snap takes precedence over an orthogonal alignment.
 public func drawingEndpoint(_ point: PlanPoint, from start: PlanPoint, walls: [Wall], tolerance: Double,
-                            snapping: Bool, orthogonal: Bool) -> PlanPoint {
+                            snapping: Bool, orthogonal: Bool, gridSpacing: Double? = nil) -> PlanPoint {
     if snapping, let candidate = endpointSnapCandidate(point, walls: walls, tolerance: tolerance) { return candidate }
-    return orthogonal ? orthogonalSnap(point, from: start, tolerance: tolerance) : point
+    let gridPoint = snapping ? gridSpacing.flatMap { gridSnapCandidate(point, spacing: $0, tolerance: tolerance) } ?? point : point
+    return orthogonal ? orthogonalSnap(gridPoint, from: start, tolerance: tolerance) : gridPoint
 }
 
 /// Align a point horizontally or vertically when close to either axis.

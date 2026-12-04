@@ -47,4 +47,4 @@ IFC STEP strings must preserve supplementary Unicode scalars using X4 rather tha
 
 `PlanViewport.fit` computes nonpersistent screen pan and zoom using the active level’s wall extents and furniture footprints. Preserve fixed model coordinates, report when minimum zoom cannot fit, and test far-away/oversized plans.
 
-Endpoint snapping takes precedence over Ortho, including an exact match; use `endpointSnapCandidate` to distinguish a match from no candidate.
+Endpoint snapping takes precedence over optional grid and Ortho, including an exact match; use `endpointSnapCandidate` to distinguish a match from no candidate.

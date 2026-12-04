@@ -4,9 +4,9 @@ Reviewed 2026-12-04; recheck Git status and tests at the start of each session.
 
 ## Done and verified
 
-- Foundation-only core, model validation, history, migrations, save/load, editing operations, geometry and synthetic scan review: 83 Swift tests pass on Linux with Swift 6.0.3. See `NEXT_STEPS.md` for limits.
+- Foundation-only core, model validation, history, migrations, save/load, editing operations, geometry and synthetic scan review: 84 Swift tests pass on Linux with Swift 6.0.3. See `NEXT_STEPS.md` for limits.
 - Separate core/UI packages build on Linux, although conditional SwiftUI content is excluded. PDF, DXF and experimental IFC outputs have had limited independent-reader checks as documented in the README; ezdxf verified a rotated furniture footprint and Poppler opened the furniture-bearing PDF; IfcOpenShell checked nominal wall dimensions on the two-room example and a supplementary-Unicode project name.
-- Endpoint snapping takes precedence over Ortho even when the pointer is exactly on an endpoint; the core is regression tested. A visual endpoint marker during drawing is written but Apple interaction and accessibility remain unverified.
+- Optional 10 cm grid snapping is core-tested and the control is written but not Apple-tested. Endpoint snapping takes precedence over grid and Ortho even when the pointer is exactly on an endpoint; the core is regression tested. A visual endpoint marker during drawing is written but Apple interaction and accessibility remain unverified.
 - The active-level viewport fit calculation is tested for wall and furniture bounds and zoom limits; its menu is written but not Apple-tested.
 - Opening-aware wall-solid segments are derived in the core and tested for door/window cutouts; SceneKit now consumes them, but its rendering is unverified.
 - Compact Codable wall-thickness and explicitly located room-door intents can be validated and previewed, then applied as one undoable edit only against the unchanged base project. A room-scoped wall query rejects labels that no longer match a detected face. No provider, language model, review UI or automatic approval is included.

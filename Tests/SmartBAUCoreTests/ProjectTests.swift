@@ -7,6 +7,17 @@ import Glibc
 #endif
 
 final class ProjectTests: XCTestCase {
+    func testGridSnapAndEndpointPriority() {
+        let point = PlanPoint(x: 0.96, y: -0.96)
+        XCTAssertEqual(gridSnapCandidate(point, spacing: 0.1, tolerance: 0.06), PlanPoint(x: 1, y: -1))
+        XCTAssertNil(gridSnapCandidate(point, spacing: 0.1, tolerance: 0.01))
+        XCTAssertNil(gridSnapCandidate(point, spacing: 0, tolerance: 0.1))
+        let end = PlanPoint(x: 0.96, y: -0.96)
+        let wall = Wall(start: .init(x: 2, y: 2), end: end)
+        XCTAssertEqual(drawingEndpoint(point, from: .init(x: 0, y: 0), walls: [wall], tolerance: 0.1, snapping: true, orthogonal: false, gridSpacing: 0.1), end)
+        XCTAssertEqual(drawingEndpoint(point, from: .init(x: 0, y: 0), walls: [], tolerance: 0.1, snapping: true, orthogonal: false, gridSpacing: 0.1), PlanPoint(x: 1, y: -1))
+        XCTAssertEqual(drawingEndpoint(point, from: .init(x: 0, y: 0), walls: [], tolerance: 0.1, snapping: false, orthogonal: false, gridSpacing: 0.1), point)
+    }
     func testExactEndpointSnapTakesPrecedenceOverOrtho() {
         let endpoint = PlanPoint(x: 4, y: 0.05)
         let existing = Wall(start: .init(x: 4, y: 2), end: endpoint)
