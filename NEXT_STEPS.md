@@ -25,7 +25,7 @@ User preferences: continue work without asking routine implementation questions;
 - Room area and centroid calculations use a local origin to reduce cancellation for plans far from the world origin; this does not remove all floating-point limitations.
 - The core has a limited connected-wall move for exact same-level endpoint joins, with atomic validation and undo. A numeric inspector control is implemented but not Apple-tested; it is not an intersection or constraint solver.
 - `Examples/StudioHouse.json` and `Examples/TwoRoomHouse.json` are validated limited demonstrations, not complete houses. Images in `previews/` are generated illustrations, not screenshots from the app.
-- Last recorded check: Swift 6.0.3 on Linux, **89 tests passed**. The SwiftUI / SceneKit targets, Xcode project package integration, device UI, actual Pencil input and 3D rendering have not been built or run on Apple platforms.
+- Last recorded check: Swift 6.0.3 on Linux, **91 tests passed**. The SwiftUI / SceneKit targets, Xcode project package integration, device UI, actual Pencil input and 3D rendering have not been built or run on Apple platforms.
 - On 2026-12-04, the IFC reference and export check, Apple-source syntax parse and `git diff --check` passed on Linux. Syntax parsing is not an Apple build. Include untracked files shown by `git status` in any checkpoint rather than relying only on `git diff --stat`.
 - `BauScanPlanPreview` converts a restricted neutral `plan.json` into a reviewable, atomic proposal for an explicitly selected level, including the Y-axis reflection. It warns on omitted metadata and unsafe or unsupported openings. A schematic-only review sheet and import action are implemented but not Apple-tested; existing destination-level walls are shown, but pre-apply correction is unavailable. A `.roomscan` directory reader extracts only the plan and has synthetic tests; verify the document picker and file coordination on Apple platforms and test real scans. `.housescan` reading, shared-wall reconciliation and multi-storey import remain open. The only checked-in plan fixture is synthetic.
 - Experimental IFC4 preview exports levels, straight walls, semantic voids, schematic door/window panels and furniture boxes, with nominal wall length, width and height quantities (not construction takeoffs). IfcOpenShell checked attributes, geometry volumes, IDs, containment, supplementary-Unicode project names and furniture position/rotation on two-room and rotated multi-level cases. Ground-storey, site, building, void and relationship IDs derive deterministically from model IDs and collisions cancel export; older preview exports used shared or random IDs. Omitted or schematic content is shown in a review dialog; independent BIM viewer, Apple UI, full conformance and richer data remain open.
@@ -37,7 +37,7 @@ User preferences: continue work without asking routine implementation questions;
 - A separate detected-room CSV reports centre-line areas and a coverage caveat; it is not a net-area schedule or a complete room census. The two-room example was independently parsed; the Apple export action is unverified.
 - Numeric wall-length edits now carry exact same-level endpoint joins, validate hosted openings and reject new unsplit crossings atomically. Adjacent walls may rotate; full constraints and Apple editor verification remain open.
 - Project import rejects unrecognized fields, including nested element fields, so they cannot silently disappear on export. Unknown data is reported, not preserved or imported; forward-compatible interchange remains open.
-- A basic single-level A4 landscape 1:100 schematic PDF export covers walls, openings, schematic 90° door swings, detected room labels/centre-line areas and rectangular furniture footprints, identifies the project and level, includes a 50 mm calibration bar and rejects oversized plans. Its basic font supports common Latin-1 characters but replaces unsupported name characters and truncates long names with a visible notice. Poppler opened the example and extracted the updated title correctly; Unicode font support remains open. Actual printing, detailed furniture, dimensions, robust collision-aware label placement, complete room coverage, configurable sheets and Apple export verification remain open.
+- A basic single-level A4 landscape 1:100 schematic PDF export covers walls, openings, schematic 90° door swings, detected room labels/centre-line areas and rectangular furniture footprints, identifies the project and level, includes a 50 mm calibration bar and rejects oversized plans. Its basic font supports common Latin-1 characters but replaces unsupported name characters and truncates long names with a visible notice. Poppler opened the example and extracted the updated title correctly; Unicode font support remains open. Actual printing, detailed furniture, dimensions, more capable label placement and collision handling, complete room coverage, configurable sheets and Apple export verification remain open.
 - Recovery sessions use a nonblocking advisory sidecar lock to coordinate their compare-and-save operations and preserve a draft changed by another cooperating session. External writers and older versions that ignore the lock can still race. Native per-document recovery and Apple-platform verification remain open.
 - `.agents/skills/smartbau-architectural-editing/SKILL.md` is a repository-local development skill. `ProjectTools` contains runtime building blocks for future AI tools; there is no chatbot or provider integration.
 
@@ -124,3 +124,14 @@ python3 Tools/check_dxf_export.py /tmp/smartbau-dxf-cases
 ```
 
 These parser checks do not replace testing AutoCAD or the Apple export UI.
+
+The PDF uses conservative candidate placement around room centroids and tests projected bounds against walls, furniture, door swings and earlier labels. It can omit otherwise placeable labels, does not cover every annotation, and is not a guarantee of clash-free output.
+
+To regenerate and inspect the schematic example PDF with a Swift toolchain and Poppler:
+
+```sh
+swiftc Packages/SmartBAUCore/Sources/SmartBAUCore/*.swift Tools/GeneratePlanPDF.swift -o /tmp/smartbau-pdf
+/tmp/smartbau-pdf Examples/TwoRoomHouse.json /tmp/smartbau-plan.pdf
+pdfinfo /tmp/smartbau-plan.pdf
+pdftotext -layout /tmp/smartbau-plan.pdf -
+```

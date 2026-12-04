@@ -66,25 +66,70 @@ public enum PlanPDF {
             }
             return inside
         }
+        struct Box {
+            var minX: Double; var minY: Double; var maxX: Double; var maxY: Double
+            func intersects(_ other: Box) -> Bool {
+                minX <= other.maxX && maxX >= other.minX && minY <= other.maxY && maxY >= other.minY
+            }
+        }
+        func boxForSegment(_ a: PlanPoint, _ b: PlanPoint, padding: Double) -> Box {
+            Box(minX: min(x(a.x), x(b.x)) - padding, minY: min(y(a.y), y(b.y)) - padding,
+                maxX: max(x(a.x), x(b.x)) + padding, maxY: max(y(a.y), y(b.y)) + padding)
+        }
+        // Conservative axis-aligned bounds may omit a viable placement, especially
+        // for angled walls; that is preferable to labelling over the drawing.
+        var obstacles: [Box] = walls.map { boxForSegment($0.start, $0.end, padding: $0.thickness * pointsPerMetre / 2 + 2) }
+        for item in furniture {
+            let vertices = item.footprint
+            if !vertices.isEmpty {
+                obstacles.append(Box(minX: vertices.map { x($0.x) }.min()! - 2, minY: vertices.map { y($0.y) }.min()! - 2,
+                                     maxX: vertices.map { x($0.x) }.max()! + 2, maxY: vertices.map { y($0.y) }.max()! + 2))
+            }
+        }
+        for wall in walls {
+            for opening in wall.openings where opening.kind != .window {
+                let arc = doorSwingArc(wall: wall, opening: opening, steps: 24)
+                guard arc.count > 1 else { continue }
+                for i in 1..<arc.count { obstacles.append(boxForSegment(arc[i-1], arc[i], padding: 2)) }
+                let along = (opening.offset + (opening.hinge == .end ? opening.width / 2 : -opening.width / 2)) / wall.length
+                let hinge = PlanPoint(x: wall.start.x + (wall.end.x-wall.start.x) * along, y: wall.start.y + (wall.end.y-wall.start.y) * along)
+                obstacles.append(boxForSegment(hinge, arc[arc.count - 1], padding: 2))
+            }
+        }
+        var placed: [Box] = []
+        // WinAnsi Helvetica glyph widths in 1/1000 em for the fixed area suffix.
+        func areaTextWidth(_ area: String) -> Double {
+            area.unicodeScalars.reduce(0.0) { total, scalar in
+                let widths: [Unicode.Scalar: Double] = [" ": 278, ".": 278, "m": 833, "c": 500, "e": 556, "n": 556, "t": 278, "r": 333, "-": 333, "l": 222, "i": 222]
+                return total + (widths[scalar] ?? 556) * 7 / 1000
+            }
+        }
         for room in detectedRooms {
             let raw = (project.roomLabels ?? []).first { $0.levelID == levelID && Set($0.wallIDs) == Set(room.wallIDs) }?.name ?? "Room"
             let name = sheetName(raw, limit: 24)
             changedRoomName = changedRoomName || name.1
-            let centreX = x(room.labelPosition.x), centreY = y(room.labelPosition.y)
-            // Approximate text bounds conservatively; omit rather than run off the page.
-            let width = max(120.0, Double(min(raw.unicodeScalars.count, 24) + (raw.unicodeScalars.count > 24 ? 3 : 0)) * 8)
-            guard pointInPolygon(room.labelPosition, room.boundary), width <= pageWidth - 2 * margin,
-                  centreY - 12 >= margin, centreY + 8 <= pageHeight - topSpace else {
-                omittedRoomLabel = true; continue
-            }
             let area = String(format: "%.2f m2 centre-line", locale: Locale(identifier: "en_US_POSIX"), room.area)
-            // Approximate centring for Helvetica, while reserving conservative
-            // page bounds for even the widest printable characters.
-            let nameCount = min(raw.unicodeScalars.count, 24) + (raw.unicodeScalars.count > 24 ? 3 : 0)
-            let nameWidth = Double(nameCount) * 8, areaWidth = Double(area.count) * 7
-            let nameX = max(margin, min(centreX - Double(nameCount) * 2, pageWidth - margin - nameWidth))
-            let areaX = max(margin, min(centreX - Double(area.count) * 1.75, pageWidth - margin - areaWidth))
-            roomLabels.append((name.0, area, nameX, areaX, centreY))
+            let count = min(raw.unicodeScalars.count, 24) + (raw.unicodeScalars.count > 24 ? 3 : 0)
+            let nameWidth = Double(count) * 8 // Helvetica's glyphs are no wider than one em.
+            let areaWidth = areaTextWidth(area)
+            let labelWidth = max(nameWidth, areaWidth) + 4
+            let cx = x(room.labelPosition.x), cy = y(room.labelPosition.y)
+            let offsets: [Double] = [0, -14, 14, -28, 28, -42, 42, -56, 56, -70, 70]
+            var placement: (Double, Double, Box)?
+            search: for oy in offsets {
+                for ox in offsets {
+                    let px = cx + ox, py = cy + oy
+                    let box = Box(minX: px - labelWidth / 2, minY: py - 13, maxX: px + labelWidth / 2, maxY: py + 9)
+                    guard box.minX >= margin, box.maxX <= pageWidth - margin, box.minY >= margin, box.maxY <= pageHeight - topSpace else { continue }
+                    let corners = [(box.minX,box.minY),(box.maxX,box.minY),(box.maxX,box.maxY),(box.minX,box.maxY)]
+                    guard corners.allSatisfy({ pointInPolygon(PlanPoint(x: minX + ($0.0 - margin) / pointsPerMetre, y: minY + (pageHeight - topSpace - $0.1) / pointsPerMetre), room.boundary) }),
+                          !obstacles.contains(where: { $0.intersects(box) }), !placed.contains(where: { $0.intersects(box) }) else { continue }
+                    placement = (px, py, box); break search
+                }
+            }
+            guard let (px, py, box) = placement else { omittedRoomLabel = true; continue }
+            placed.append(box)
+            roomLabels.append((name.0, area, px - nameWidth / 2, px - areaWidth / 2, py))
         }
         var commands = "0 0 0 RG 0 0 0 rg\nBT /F1 13 Tf 36 566 Td (Project: \(projectName.0)) Tj ET\n"
         commands += "BT /F1 11 Tf 36 550 Td (Floor plan: \(levelName.0)) Tj ET\n"

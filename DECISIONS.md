@@ -12,4 +12,4 @@
 
 - **PDF door swings use the shared model geometry as 24-segment polylines.** Reason: keep the schematic preview consistent with the editor and include the actual rendered arc in fixed-scale page-fit checks. Actual-size printing and Apple rendering still require verification.
 
-- **PDF room labels report detected centre-line faces only.** Reason: show useful derived areas without claiming net-area or complete topology coverage. Labels outside the sheet or with centroids outside a face are omitted with a disclosure; collision-aware annotation placement remains open.
+- **PDF room labels report detected centre-line faces only.** Reason: show useful derived areas without claiming net-area or complete topology coverage. A conservative bounded search can move labels inside a face to avoid walls, furniture, swing geometry and other room labels; it omits labels with a disclosure when it cannot find a candidate. Full annotation collision handling remains open.

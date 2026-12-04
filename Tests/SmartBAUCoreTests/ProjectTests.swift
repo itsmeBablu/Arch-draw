@@ -454,6 +454,33 @@ final class ProjectTests: XCTestCase {
         XCTAssertFalse(omitted.contains("% detected centre-line room label"))
         XCTAssertTrue(omitted.contains("labels may be omitted"))
     }
+    func testPlanPDFMovesRoomLabelAwayFromCentralFurniture() throws {
+        var history = ProjectHistory()
+        let p = [PlanPoint(x: 0, y: 0), .init(x: 8, y: 0), .init(x: 8, y: 6), .init(x: 0, y: 6)]
+        try history.performBatch(p.indices.map { .addWall(p[$0], p[($0 + 1) % p.count]) })
+        try history.perform(.addFurniture(Furniture.make(.table, at: .init(x: 4, y: 3), levelID: Level.groundID)))
+        let text = try XCTUnwrap(String(data: PlanPDF.export(project: history.project, levelID: Level.groundID), encoding: .utf8))
+        let regex = try NSRegularExpression(pattern: #"% detected centre-line room label\nBT /F1 8 Tf ([0-9.]+) ([0-9.]+) Td"#)
+        let match = try XCTUnwrap(regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)))
+        let xRange = try XCTUnwrap(Range(match.range(at: 1), in: text))
+        let yRange = try XCTUnwrap(Range(match.range(at: 2), in: text))
+        let labelX = try XCTUnwrap(Double(text[xRange])) + 16 // half the conservative width of “Room”
+        let labelY = try XCTUnwrap(Double(text[yRange]))
+        let centroidX = 36 + 4.1 * PlanPDF.pointsPerMetre
+        let centroidY = PlanPDF.pageHeight - 100 - 3.1 * PlanPDF.pointsPerMetre
+        XCTAssertGreaterThan(hypot(labelX - centroidX, labelY - centroidY), 10)
+        XCTAssertFalse(text.contains("labels may be omitted"))
+    }
+    func testPlanPDFOmitsRoomLabelWhenFurnitureCoversRoom() throws {
+        var history = ProjectHistory()
+        let p = [PlanPoint(x: 0, y: 0), .init(x: 8, y: 0), .init(x: 8, y: 6), .init(x: 0, y: 6)]
+        try history.performBatch(p.indices.map { .addWall(p[$0], p[($0 + 1) % p.count]) })
+        let obstacle = Furniture(id: UUID(), levelID: Level.groundID, kind: .table, position: .init(x: 4, y: 3), width: 7.5, depth: 5.5, rotation: 0)
+        try history.perform(.addFurniture(obstacle))
+        let text = try XCTUnwrap(String(data: PlanPDF.export(project: history.project, levelID: Level.groundID), encoding: .utf8))
+        XCTAssertFalse(text.contains("% detected centre-line room label"))
+        XCTAssertTrue(text.contains("labels may be omitted"))
+    }
     func testPlanDXFContainsMetreUnitsAndHostedOpeningLayers() throws {
         let project = try TwoRoomHouseExample.make()
         let data = try PlanDXF.export(project: project, levelID: Level.groundID)
