@@ -556,6 +556,7 @@ struct WallInspector: View {
     @State private var length = ""
     @State private var height = ""
     @State private var thickness = ""
+    @State private var splitDistance = ""
     @State private var moveX = "0"
     @State private var moveY = "0"
     @State private var selectedOpeningID: UUID?
@@ -576,6 +577,19 @@ struct WallInspector: View {
             HStack {
                 Button("Split in half") { store.perform(.splitWall(wall.id, distance: wall.length / 2)) }
                 Button("Delete wall", role: .destructive) { store.perform(.deleteWall(wall.id)) }
+            }
+            DisclosureGroup("Split at distance") {
+                HStack {
+                    field("From start · m", text: $splitDistance)
+                    Button("Split") {
+                        guard let distance = Double(splitDistance) else {
+                            store.message = "Enter a numeric split distance in metres."; return
+                        }
+                        store.perform(.splitWall(wall.id, distance: distance))
+                    }
+                }
+                Text("Both segments must be at least 0.1 m long; the split cannot pass through an opening.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
             DisclosureGroup("Move joined wall") {
                 HStack {
@@ -608,7 +622,10 @@ struct WallInspector: View {
             }
     }
     private func field(_ title: String, text: Binding<String>) -> some View { ArchLabeledField(title, text: text) }
-    private func refresh() { length = String(format: "%.2f", wall.length); height = String(format: "%.2f", wall.height); thickness = String(format: "%.2f", wall.thickness) }
+    private func refresh() {
+        length = String(format: "%.2f", wall.length); height = String(format: "%.2f", wall.height)
+        thickness = String(format: "%.2f", wall.thickness); splitDistance = String(format: "%.2f", wall.length / 2)
+    }
 }
 
 struct DoorInspector: View {

@@ -11,6 +11,7 @@ Reviewed 2026-12-04; recheck Git status and tests at the start of each session.
 
 ## Written, not compiled
 
+- The numeric wall-split inspector is written and syntax-parsed; its existing core split behavior has focused Linux tests, but the control has not been run on Apple platforms.
 - SwiftUI, SceneKit and Apple app targets are **written, not compiled or run** here. Device layouts, Apple Pencil, accessibility, file pickers, 3D rendering and Xcode package integration remain unverified. Linux parsing is not an Apple build.
 
 ## Remaining
