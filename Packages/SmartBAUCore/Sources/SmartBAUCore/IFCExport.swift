@@ -31,6 +31,7 @@ public enum IFCExport {
             omissions.append("Window frames and detailed glazing are not exported; windows are schematic panels.")
         }
         omissions.append("Wall joins, materials and construction details are not exported.")
+        omissions.append("Wall quantities are nominal straight-wall dimensions, not construction takeoffs.")
 
         var entities: [String] = []
         func add(_ value: String) -> String { entities.append(value); return "#\(entities.count)" }
@@ -93,6 +94,11 @@ public enum IFCExport {
                 let geometry = box(length: wall.length, thickness: wall.thickness, height: wall.height, y: -wall.thickness / 2)
                 let ifcWall = add("IFCWALL(\(guid(wall.id)),$,'Wall',$,$,\(location),\(geometry),$,$)")
                 contained.append(ifcWall)
+                let wallLength = add("IFCQUANTITYLENGTH('Length',$,$,\(num(wall.length)),$)")
+                let wallWidth = add("IFCQUANTITYLENGTH('Width',$,$,\(num(wall.thickness)),$)")
+                let wallHeight = add("IFCQUANTITYLENGTH('Height',$,$,\(num(wall.height)),$)")
+                let quantities = add("IFCELEMENTQUANTITY(\(derived(wall.id, .wallQuantities)),$,'Qto_WallBaseQuantities',$,$,(\(wallLength),\(wallWidth),\(wallHeight)))")
+                _ = add("IFCRELDEFINESBYPROPERTIES(\(derived(wall.id, .wallQuantitiesRelationship)),$,$,$,(\(ifcWall)),\(quantities))")
                 for opening in wall.openings {
                     let start = opening.offset - opening.width / 2
                     let voidLocation = placement(parent: location, x: start, y: 0, z: opening.sillHeight)

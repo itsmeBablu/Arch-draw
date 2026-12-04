@@ -55,6 +55,13 @@ for source_wall in project["walls"]:
     start, end = source_wall["start"], source_wall["end"]
     length = math.hypot(end["x"] - start["x"], end["y"] - start["y"])
     thickness = source_wall["thickness"]
+    qtos = [rel.RelatingPropertyDefinition for rel in wall.IsDefinedBy
+            if rel.is_a("IfcRelDefinesByProperties") and rel.RelatingPropertyDefinition.is_a("IfcElementQuantity")]
+    assert len(qtos) == 1 and qtos[0].Name == "Qto_WallBaseQuantities"
+    quantities = {item.Name: item.LengthValue for item in qtos[0].Quantities}
+    assert set(quantities) == {"Length", "Width", "Height"}
+    for key, expected_value in [("Length", length), ("Width", thickness), ("Height", source_wall["height"])]:
+        assert math.isclose(quantities[key], expected_value, abs_tol=1e-8), (key, quantities[key], expected_value)
     expected = length * thickness * source_wall["height"] - sum(o["width"] * thickness * o["height"] for o in openings)
     shape = ifcopenshell.geom.create_shape(settings, wall)
     volume = ifcopenshell.util.shape.get_volume(shape.geometry)
@@ -80,4 +87,4 @@ for source_item in furniture:
     height = 0.75 if source_item["kind"] == "table" else 0.8
     shape = ifcopenshell.geom.create_shape(settings, item)
     assert math.isclose(ifcopenshell.util.shape.get_volume(shape.geometry), source_item["width"] * source_item["depth"] * height, abs_tol=1e-6)
-print("IFC4 preview: attributes, IDs, containment, openings, wall volumes and furniture placement passed")
+print("IFC4 preview: attributes, IDs, containment, openings, wall volumes, nominal dimensions and furniture placement passed")

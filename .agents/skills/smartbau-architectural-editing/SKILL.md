@@ -31,7 +31,7 @@ The initial 2D DXF is schematic, uses metre units and separate wall/door/window 
 
 Save completion belongs to an editing session and exported snapshot. Do not mark a replacement project as saved when an older asynchronous export finishes; recovered drafts must remain unsaved until explicitly exported.
 
-`IFCGlobalID` maps model UUIDs to IFC's identifier alphabet. The experimental IFC preview supports straight walls, schematic hosted openings and furniture boxes and must report omissions. Verify spatial containment, host/void/fill relationships, furniture position/rotation, coordinate units, geometry and stable identities with an independent IFC reader; Apple UI, independent BIM viewer and full IFC conformance remain unverified. That Open Fragments is a distinct format and must not be a renamed IFC file.
+`IFCGlobalID` maps model UUIDs to IFC's identifier alphabet. The experimental IFC preview supports straight walls, nominal wall length/width/height quantities, schematic hosted openings and furniture boxes and must report omissions. Wall quantities are not construction takeoffs. Verify spatial containment, host/void/fill relationships, furniture position/rotation, coordinate units, geometry and stable identities with an independent IFC reader; Apple UI, independent BIM viewer and full IFC conformance remain unverified. That Open Fragments is a distinct format and must not be a renamed IFC file.
 
 The model's reserved ground-level UUID is shared by all projects, so IFC uses the stable project-scoped `groundStoreyUUID` mapping. Site, building, void and relationship IDs also use fixed role-based mappings; collisions cancel export. Preserve the role values and mappings for future exports and verify uniqueness with an independent reader.
 

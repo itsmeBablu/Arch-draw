@@ -4,6 +4,7 @@ import Foundation
 enum IFCIdentityRole: UInt8 {
     case ground = 0, site, building, projectSite, siteBuilding, buildingStoreys
     case storeyContents, openingVoid, voidRelationship, fillingRelationship
+    case wallQuantities, wallQuantitiesRelationship
 }
 
 /// IFC's 22-character representation of a 128-bit UUID and stable mappings

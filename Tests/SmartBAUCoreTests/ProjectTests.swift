@@ -197,6 +197,21 @@ final class ProjectTests: XCTestCase {
         XCTAssertTrue(before.contains("IFCSITE('\(siteID)'")); XCTAssertTrue(after.contains("IFCSITE('\(siteID)'"))
         XCTAssertTrue(before.contains("IFCOPENINGELEMENT('\(voidID)'")); XCTAssertTrue(after.contains("IFCOPENINGELEMENT('\(voidID)'"))
     }
+    func testIFCWallQuantitiesHaveStableIDsAndRejectCollisions() throws {
+        var project = try StudioHouseExample.make()
+        let wall = try XCTUnwrap(project.walls.first)
+        let id = IFCGlobalID.derivedUUID(base: wall.id, role: .wallQuantities)
+        let relation = IFCGlobalID.derivedUUID(base: wall.id, role: .wallQuantitiesRelationship)
+        let first = try XCTUnwrap(String(data: IFCExport.preview(project: project).data, encoding: .utf8))
+        let reopened = try ProjectCodec.decode(ProjectCodec.encode(project))
+        let second = try XCTUnwrap(String(data: IFCExport.preview(project: reopened).data, encoding: .utf8))
+        for value in [id, relation] {
+            let encoded = IFCGlobalID.encode(value)
+            XCTAssertTrue(first.contains(encoded)); XCTAssertTrue(second.contains(encoded))
+        }
+        project.walls.append(Wall(id: id, start: .init(x: 20, y: 0), end: .init(x: 21, y: 0)))
+        XCTAssertThrowsError(try IFCExport.preview(project: project))
+    }
     func testIFCGeneratedIdentityCollisionIsRejected() throws {
         let project = Project()
         let collision = IFCGlobalID.derivedUUID(base: project.id, role: .site)
