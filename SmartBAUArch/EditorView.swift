@@ -25,8 +25,24 @@ struct EditorView: View {
     @State private var levelName = ""
     @State private var levelElevation = "3.0"
     @State private var importing = false
+    @State private var importKind: ImportKind = .project
+    @State private var scanTargetLevelID = Level.groundID
+    @State private var scanProposal: BauScanPlanProposal?
+    @State private var reviewingScan = false
     @State private var exporting = false
     @State private var exportSnapshot = Project()
+    @State private var exportSessionID = UUID()
+    @State private var exportingPDF = false
+    @State private var pdfSnapshot = Data()
+    @State private var exportingDXF = false
+    @State private var dxfSnapshot = Data()
+    @State private var ifcSnapshot = Data()
+    @State private var ifcOmissions: [String] = []
+    @State private var reviewingIFC = false
+    @State private var exportingIFC = false
+    @State private var exportingSchedule = false
+    @State private var scheduleSnapshot = Data()
+    @State private var scheduleFilename = "SmartBAU-Openings"
     @State private var pendingAction: PendingAction?
     @State private var confirmDiscard = false
     @State private var draftStart: CGPoint?
@@ -39,6 +55,7 @@ struct EditorView: View {
         }
     }
     private enum PendingAction { case new, open, sample, twoRoomSample }
+    private enum ImportKind { case project, bauScanPlan }
 
     init(store: ProjectStore) { self.store = store }
 
@@ -137,9 +154,34 @@ struct EditorView: View {
                     Menu {
                         Button { request(.new) } label: { Label("New", systemImage: "doc.badge.plus") }
                         Button { request(.open) } label: { Label("Open", systemImage: "folder") }
+                        Button {
+                            importKind = .bauScanPlan; scanTargetLevelID = activeLevelID; importing = true
+                        } label: { Label("Review Bau-Scan plan.json", systemImage: "doc.text.magnifyingglass") }
                         Button { request(.sample) } label: { Label("Open studio example", systemImage: "house") }
                         Button { request(.twoRoomSample) } label: { Label("Open two-room example", systemImage: "house.and.flag") }
-                        Button { exportSnapshot = store.project; exporting = true } label: { Label("Save As", systemImage: "square.and.arrow.down") }
+                        Button { exportSnapshot = store.project; exportSessionID = store.sessionID; exporting = true } label: { Label("Save As", systemImage: "square.and.arrow.down") }
+                        Button {
+                            do { pdfSnapshot = try PlanPDF.export(project: store.project, levelID: activeLevelID); exportingPDF = true }
+                            catch { store.message = error.localizedDescription }
+                        } label: { Label("Export plan PDF (1:100)", systemImage: "doc.richtext") }
+                        Button {
+                            do { dxfSnapshot = try PlanDXF.export(project: store.project, levelID: activeLevelID); exportingDXF = true }
+                            catch { store.message = error.localizedDescription }
+                        } label: { Label("Export 2D plan DXF", systemImage: "doc") }
+                        Button {
+                            do {
+                                let preview = try IFCExport.preview(project: store.project)
+                                ifcSnapshot = preview.data; ifcOmissions = preview.omissions; reviewingIFC = true
+                            } catch { store.message = error.localizedDescription }
+                        } label: { Label("Export IFC preview", systemImage: "cube.transparent") }
+                        Button {
+                            do { scheduleSnapshot = try OpeningSchedule.csv(project: store.project); scheduleFilename = "SmartBAU-Openings"; exportingSchedule = true }
+                            catch { store.message = error.localizedDescription }
+                        } label: { Label("Export opening schedule (CSV)", systemImage: "tablecells") }
+                        Button {
+                            do { scheduleSnapshot = try RoomSchedule.csv(project: store.project); scheduleFilename = "SmartBAU-Rooms"; exportingSchedule = true }
+                            catch { store.message = error.localizedDescription }
+                        } label: { Label("Export centre-line room schedule (CSV)", systemImage: "tablecells") }
                     } label: { Label("Project", systemImage: "ellipsis.circle") }
                     Button { store.undo() } label: { Label("Undo", systemImage: "arrow.uturn.backward") }.disabled(!store.canUndo).keyboardShortcut("z", modifiers: .command)
                     Button { store.redo() } label: { Label("Redo", systemImage: "arrow.uturn.forward") }.disabled(!store.canRedo).keyboardShortcut("z", modifiers: [.command, .shift])
@@ -148,19 +190,81 @@ struct EditorView: View {
             .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
                 do {
                     let url = try result.get(); let access = url.startAccessingSecurityScopedResource(); defer { if access { url.stopAccessingSecurityScopedResource() } }
-                    let project = try ProjectCodec.decode(Data(contentsOf: url)); store.replace(with: project); activeLevelID = Level.groundID; selectedRoomWallIDs = []
+                    let data = try Data(contentsOf: url)
+                    switch importKind {
+                    case .project:
+                        let decoded = try ProjectCodec.decodeWithMigration(data)
+                        store.replace(with: decoded.project); activeLevelID = Level.groundID; selectedRoomWallIDs = []
+                        if decoded.wasMigrated {
+                            store.markUnsaved()
+                            store.message = "This older project was upgraded. Use Save As to preserve its new project identity."
+                        }
+                    case .bauScanPlan:
+                        scanProposal = try BauScanPlanPreview.preview(planJSON: data, on: store.project, targetLevelID: scanTargetLevelID)
+                        reviewingScan = true
+                    }
                 } catch { store.message = error.localizedDescription }
             }
             .fileExporter(isPresented: $exporting, document: ProjectDocument(project: exportSnapshot), contentType: .json, defaultFilename: "SmartBAU-Project") { result in
                 switch result {
-                case .success: store.markSaved(exportSnapshot)
+                case .success:
+                    if !store.markSaved(exportSnapshot, sessionID: exportSessionID) {
+                        store.message = "The exported file contains the previous project. Your current project was not marked as saved."
+                    }
                 case let .failure(error): store.message = error.localizedDescription
                 }
+            }
+            .fileExporter(isPresented: $exportingPDF, document: PlanPDFDocument(data: pdfSnapshot), contentType: .pdf, defaultFilename: "SmartBAU-Plan") { result in
+                if case let .failure(error) = result { store.message = error.localizedDescription }
+            }
+            .fileExporter(isPresented: $exportingDXF, document: PlanDXFDocument(data: dxfSnapshot), contentType: .smartBAUDXF, defaultFilename: "SmartBAU-Plan.dxf") { result in
+                if case let .failure(error) = result { store.message = error.localizedDescription }
+            }
+            .fileExporter(isPresented: $exportingIFC, document: IFCPreviewDocument(data: ifcSnapshot), contentType: .smartBAUIFC, defaultFilename: "SmartBAU-Preview.ifc") { result in
+                if case let .failure(error) = result { store.message = error.localizedDescription }
+            }
+            .fileExporter(isPresented: $exportingSchedule, document: OpeningScheduleDocument(data: scheduleSnapshot), contentType: .commaSeparatedText, defaultFilename: scheduleFilename) { result in
+                if case let .failure(error) = result { store.message = error.localizedDescription }
             }
             .confirmationDialog("Discard unsaved changes?", isPresented: $confirmDiscard, titleVisibility: .visible) {
                 Button("Discard Changes", role: .destructive) { if let action = pendingAction { execute(action) }; pendingAction = nil }
                 Button("Cancel", role: .cancel) { pendingAction = nil }
             } message: { Text("Save your project before continuing if you want to keep your changes.") }
+            .confirmationDialog("Export experimental IFC preview?", isPresented: $reviewingIFC, titleVisibility: .visible) {
+                Button("Export preview") { exportingIFC = true }
+                Button("Cancel", role: .cancel) { }
+            } message: { Text("Exports the selected project snapshot. Not for construction.\n\n" + ifcOmissions.joined(separator: "\n")) }
+            .sheet(isPresented: $reviewingScan, onDismiss: { scanProposal = nil }) {
+                if let proposal = scanProposal {
+                    NavigationStack {
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 12) {
+                                Text("Source: \(proposal.sourceName)").font(.headline)
+                                Text("Destination: \(proposal.targetLevelName)")
+                                Text("Proposed: \(proposal.wallCount) walls, \(proposal.openingCount) hosted openings")
+                                ScanProposalCanvas(proposal: proposal).frame(height: 220)
+                                Text("Schematic preview of proposed walls only; existing project geometry is not shown. Accent marks indicate openings.")
+                                    .font(.caption).foregroundStyle(.secondary)
+                                Text("Review required").font(.headline)
+                                ForEach(Array(proposal.warnings.enumerated()), id: \.offset) { _, warning in
+                                    Text("• " + warning).font(.body)
+                                }
+                                Text("This preview does not correct scan geometry. Cancel to leave the project unchanged, or apply and inspect the result in the editor.")
+                                    .font(.footnote).foregroundStyle(.secondary)
+                            }.frame(maxWidth: .infinity, alignment: .leading).padding()
+                        }
+                        .navigationTitle("Review scan proposal")
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { reviewingScan = false } }
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button("Apply") {
+                                    store.applyScan(proposal); selectedRoomWallIDs = []; selectedFurnitureID = nil; reviewingScan = false
+                                }
+                            }
+                        }
+                    }.frame(minWidth: 320, minHeight: 360)
+                }
+            }
             .alert("SmartBAU Arch", isPresented: Binding(get: { store.message != nil }, set: { if !$0 { store.message = nil } })) { Button("OK") { store.message = nil } } message: { Text(store.message ?? "") }
         }
     }
@@ -189,7 +293,7 @@ struct EditorView: View {
     private func execute(_ action: PendingAction) {
         switch action {
         case .new: store.replace(with: Project()); activeLevelID = Level.groundID; selectedRoomWallIDs = []; draftStart = nil; draftEnd = nil
-        case .open: importing = true
+        case .open: importKind = .project; importing = true
         case .sample, .twoRoomSample:
             do {
                 let example: Project
@@ -347,6 +451,39 @@ struct EditorView: View {
     }
 }
 
+private struct ScanProposalCanvas: View {
+    let proposal: BauScanPlanProposal
+    var body: some View {
+        Canvas { context, size in
+            let walls: [Wall] = proposal.operations.compactMap { operation in
+                if case let .insertWall(wall) = operation { return wall }; return nil
+            }
+            let points = walls.flatMap { [$0.start, $0.end] }
+            guard let minX = points.map(\.x).min(), let maxX = points.map(\.x).max(),
+                  let minY = points.map(\.y).min(), let maxY = points.map(\.y).max() else { return }
+            let spanX = max(maxX - minX, 0.2), spanY = max(maxY - minY, 0.2)
+            guard spanX.isFinite, spanY.isFinite else { return }
+            let scale = min(Double(max(size.width - 32, 1)) / spanX, Double(max(size.height - 32, 1)) / spanY)
+            func point(_ p: PlanPoint) -> CGPoint {
+                CGPoint(x: 16 + (p.x - minX) * scale, y: 16 + (p.y - minY) * scale)
+            }
+            for wall in walls {
+                var path = Path(); path.move(to: point(wall.start)); path.addLine(to: point(wall.end))
+                context.stroke(path, with: .color(.primary), lineWidth: CGFloat(max(2, min(8, wall.thickness * scale))))
+            }
+            for operation in proposal.operations {
+                guard case let .insertOpeningRecord(wallID, opening) = operation,
+                      let wall = walls.first(where: { $0.id == wallID }) else { continue }
+                let dx = (wall.end.x - wall.start.x) / wall.length, dy = (wall.end.y - wall.start.y) / wall.length
+                func at(_ distance: Double) -> PlanPoint { .init(x: wall.start.x + dx * distance, y: wall.start.y + dy * distance) }
+                var path = Path(); path.move(to: point(at(opening.offset - opening.width / 2)))
+                path.addLine(to: point(at(opening.offset + opening.width / 2)))
+                context.stroke(path, with: .color(.accentColor), lineWidth: 4)
+            }
+        }.accessibilityLabel("Schematic preview of proposed scan walls and openings")
+    }
+}
+
 struct FurnitureInspector: View {
     let item: Furniture
     @ObservedObject var store: ProjectStore
@@ -402,6 +539,8 @@ struct WallInspector: View {
     @State private var length = ""
     @State private var height = ""
     @State private var thickness = ""
+    @State private var moveX = "0"
+    @State private var moveY = "0"
     @State private var selectedOpeningID: UUID?
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -420,6 +559,19 @@ struct WallInspector: View {
             HStack {
                 Button("Split in half") { store.perform(.splitWall(wall.id, distance: wall.length / 2)) }
                 Button("Delete wall", role: .destructive) { store.perform(.deleteWall(wall.id)) }
+            }
+            DisclosureGroup("Move joined wall") {
+                HStack {
+                    field("Δ X · m", text: $moveX)
+                    field("Δ Y · m", text: $moveY)
+                    Button("Move") {
+                        guard let dx = Double(moveX), let dy = Double(moveY) else {
+                            store.message = "Enter numeric movement distances using a decimal point."; return
+                        }
+                        store.perform(.moveConnectedWall(wall.id, dx: dx, dy: dy))
+                    }
+                }
+                Text("Exactly joined endpoints on this level move with the wall.").font(.caption).foregroundStyle(.secondary)
             }
             if !wall.openings.isEmpty {
                 Picker("Opening", selection: $selectedOpeningID) {

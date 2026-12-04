@@ -1,0 +1,42 @@
+import Foundation
+
+/// A schematic, single-level 2D AutoCAD 2000 DXF in metres, not a BIM export.
+public enum PlanDXF {
+    public static func export(project: Project, levelID: UUID) throws -> Data {
+        try project.validate()
+        guard project.levels.contains(where: { $0.id == levelID }) else { throw ProjectError.invalid("Level no longer exists.") }
+        let walls = project.walls(on: levelID)
+        guard !walls.isEmpty else { throw ProjectError.invalid("Add walls to this level before exporting a plan.") }
+        func number(_ value: Double) -> String { String(format: "%.8f", locale: Locale(identifier: "en_US_POSIX"), value) }
+        var dxf = "0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1015\n9\n$INSUNITS\n70\n6\n9\n$MEASUREMENT\n70\n1\n0\nENDSEC\n"
+        dxf += "0\nSECTION\n2\nTABLES\n0\nTABLE\n2\nLAYER\n5\n20\n70\n4\n"
+        for (layer, color) in [("0", 7), ("WALLS", 7), ("DOORS", 3), ("WINDOWS", 5)] {
+            dxf += "0\nLAYER\n2\n\(layer)\n70\n0\n62\n\(color)\n6\nCONTINUOUS\n"
+        }
+        dxf += "0\nENDTAB\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n"
+        func line(_ a: PlanPoint, _ b: PlanPoint, layer: String) -> String {
+            "0\nLINE\n8\n\(layer)\n10\n\(number(a.x))\n20\n\(number(a.y))\n30\n0.0\n11\n\(number(b.x))\n21\n\(number(b.y))\n31\n0.0\n"
+        }
+        for wall in walls {
+            let dx = (wall.end.x - wall.start.x) / wall.length, dy = (wall.end.y - wall.start.y) / wall.length
+            func point(_ distance: Double, _ side: Double = 0) -> PlanPoint {
+                .init(x: wall.start.x + dx * distance - dy * side, y: wall.start.y + dy * distance + dx * side)
+            }
+            func rectangle(_ start: Double, _ end: Double) -> String {
+                let half = wall.thickness / 2
+                let corners = [point(start, half), point(end, half), point(end, -half), point(start, -half)]
+                return corners.indices.map { line(corners[$0], corners[($0 + 1) % corners.count], layer: "WALLS") }.joined()
+            }
+            var previous = 0.0
+            for opening in wall.openings.sorted(by: { $0.offset < $1.offset }) {
+                let start = opening.offset - opening.width / 2, end = opening.offset + opening.width / 2
+                if start > previous { dxf += rectangle(previous, start) }
+                dxf += line(point(start), point(end), layer: opening.kind == .window ? "WINDOWS" : "DOORS")
+                previous = end
+            }
+            if previous < wall.length { dxf += rectangle(previous, wall.length) }
+        }
+        dxf += "0\nENDSEC\n0\nEOF\n"
+        return Data(dxf.utf8)
+    }
+}

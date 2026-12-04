@@ -1,7 +1,446 @@
 import XCTest
 @testable import SmartBAUCore
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
 
 final class ProjectTests: XCTestCase {
+    func testInsertOpeningRecordIsValidatedAndAtomic() throws {
+        var history = ProjectHistory()
+        try history.perform(.addWall(.init(x: 0, y: 0), .init(x: 1, y: 0)))
+        let wallID = history.project.walls[0].id
+        var direct = history.project
+        let before = direct
+        let invalid = Opening(kind: .window, storedSillHeight: 0.9, offset: 0.5, width: 1.2, height: 1.4)
+        XCTAssertThrowsError(try Operation.insertOpeningRecord(wallID: wallID, opening: invalid).apply(to: &direct))
+        XCTAssertEqual(direct, before)
+        let valid = Opening(kind: .window, storedSillHeight: 0.8, offset: 0.5, width: 0.6, height: 1.2)
+        try history.perform(.insertOpeningRecord(wallID: wallID, opening: valid))
+        XCTAssertEqual(history.project.walls[0].openings.first, valid)
+        history.undo(); XCTAssertEqual(history.project, before)
+    }
+    func testBauScanPreviewTransformsAndAppliesAtomically() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let data = try Data(contentsOf: root.appendingPathComponent("Tests/Fixtures/BauScanPlanSynthetic.json"))
+        var history = ProjectHistory()
+        let level = Level(id: UUID(), name: "Upper", elevation: 3)
+        try history.perform(.addLevel(level))
+        let before = history.project
+        let proposal = try BauScanPlanPreview.preview(planJSON: data, on: before, targetLevelID: level.id)
+        XCTAssertEqual(history.project, before)
+        XCTAssertEqual(proposal.sourceName, "Synthetic scan")
+        XCTAssertEqual(proposal.targetLevelName, "Upper")
+        XCTAssertEqual(proposal.wallCount, 1)
+        XCTAssertEqual(proposal.openingCount, 1)
+        let wall = try XCTUnwrap(proposal.proposedProject.walls.first)
+        XCTAssertEqual(wall.start.x, 10, accuracy: 1e-8); XCTAssertEqual(wall.start.y, -20, accuracy: 1e-8)
+        XCTAssertEqual(wall.end.x, 10, accuracy: 1e-8); XCTAssertEqual(wall.end.y, -24, accuracy: 1e-8)
+        XCTAssertEqual(wall.levelID, level.id)
+        let opening = try XCTUnwrap(wall.openings.first)
+        XCTAssertEqual(opening.kind, .window); XCTAssertEqual(opening.offset, 2, accuracy: 1e-8)
+        XCTAssertEqual(opening.sillHeight, 0.9, accuracy: 1e-8)
+        XCTAssertTrue(proposal.warnings.contains { $0.contains("no imported host") })
+        XCTAssertTrue(proposal.warnings.contains { $0.contains("unsupported kind") })
+        try proposal.apply(to: &history)
+        XCTAssertEqual(history.project, proposal.proposedProject)
+        history.undo(); XCTAssertEqual(history.project, before)
+        history.redo(); XCTAssertEqual(history.project, proposal.proposedProject)
+        XCTAssertThrowsError(try proposal.apply(to: &history))
+    }
+    func testBauScanPreviewRejectsUnknownGeometryAndMissingLevel() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let data = try Data(contentsOf: root.appendingPathComponent("Tests/Fixtures/BauScanPlanSynthetic.json"))
+        let project = Project()
+        XCTAssertThrowsError(try BauScanPlanPreview.preview(planJSON: data, on: project, targetLevelID: UUID()))
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        var walls = try XCTUnwrap(json["walls"] as? [[String: Any]])
+        walls[0]["newGeometry"] = true; json["walls"] = walls
+        let extended = try JSONSerialization.data(withJSONObject: json)
+        XCTAssertThrowsError(try BauScanPlanPreview.preview(planJSON: extended, on: project, targetLevelID: Level.groundID))
+        XCTAssertTrue(project.walls.isEmpty)
+    }
+    func testIFCGeneratedIdentitiesRemainStableAcrossReexport() throws {
+        let project = try TwoRoomHouseExample.make()
+        let reopened = try ProjectCodec.decode(ProjectCodec.encode(project))
+        let first = try IFCExport.preview(project: project)
+        let second = try IFCExport.preview(project: reopened)
+        XCTAssertEqual(first.data, second.data)
+        XCTAssertEqual(first.omissions, second.omissions)
+        var history = ProjectHistory(project: reopened)
+        try history.perform(.renameProject("Renamed"))
+        let changed = try IFCExport.preview(project: history.project)
+        let before = try XCTUnwrap(String(data: first.data, encoding: .utf8))
+        let after = try XCTUnwrap(String(data: changed.data, encoding: .utf8))
+        let siteID = IFCGlobalID.encode(IFCGlobalID.derivedUUID(base: project.id, role: .site))
+        let openingID = try XCTUnwrap(project.walls.flatMap(\.openings).first?.id)
+        let voidID = IFCGlobalID.encode(IFCGlobalID.derivedUUID(base: openingID, role: .openingVoid))
+        XCTAssertTrue(before.contains("IFCSITE('\(siteID)'")); XCTAssertTrue(after.contains("IFCSITE('\(siteID)'"))
+        XCTAssertTrue(before.contains("IFCOPENINGELEMENT('\(voidID)'")); XCTAssertTrue(after.contains("IFCOPENINGELEMENT('\(voidID)'"))
+    }
+    func testIFCGeneratedIdentityCollisionIsRejected() throws {
+        let project = Project()
+        let collision = IFCGlobalID.derivedUUID(base: project.id, role: .site)
+        var history = ProjectHistory(project: project)
+        try history.perform(.insertWall(Wall(id: collision, start: .init(x: 0, y: 0), end: .init(x: 4, y: 0))))
+        XCTAssertThrowsError(try IFCExport.preview(project: history.project))
+    }
+    func testIFCGroundStoreyIdentityIsStableAndProjectScoped() throws {
+        var first = ProjectHistory()
+        try first.perform(.addWall(.init(x: 0, y: 0), .init(x: 4, y: 0)))
+        let project = first.project
+        let ground = IFCGlobalID.groundStoreyUUID(projectID: project.id)
+        let reopened = try ProjectCodec.decode(ProjectCodec.encode(project))
+        XCTAssertEqual(IFCGlobalID.groundStoreyUUID(projectID: reopened.id), ground)
+        let marker = "IFCBUILDINGSTOREY('\(IFCGlobalID.encode(ground))'"
+        XCTAssertTrue(try XCTUnwrap(String(data: IFCExport.preview(project: project).data, encoding: .utf8)).contains(marker))
+        XCTAssertTrue(try XCTUnwrap(String(data: IFCExport.preview(project: reopened).data, encoding: .utf8)).contains(marker))
+        let other = Project()
+        XCTAssertNotEqual(IFCGlobalID.groundStoreyUUID(projectID: other.id), ground)
+        XCTAssertNotEqual(ground, project.id)
+    }
+    func testIFCGroundStoreyCollisionIsRejected() throws {
+        let project = Project()
+        let collision = IFCGlobalID.groundStoreyUUID(projectID: project.id)
+        var history = ProjectHistory(project: project)
+        try history.perform(.insertWall(Wall(id: collision, start: .init(x: 0, y: 0), end: .init(x: 4, y: 0))))
+        XCTAssertThrowsError(try IFCExport.preview(project: history.project))
+    }
+    func testVersionFiveMigrationCreatesPersistentProjectIdentity() throws {
+        let legacy = Data("{\"formatVersion\":5,\"name\":\"Legacy\",\"walls\":[]}".utf8)
+        let result = try ProjectCodec.decodeWithMigration(legacy)
+        XCTAssertTrue(result.wasMigrated)
+        let migrated = result.project
+        XCTAssertEqual(migrated.formatVersion, 6)
+        let reopenedResult = try ProjectCodec.decodeWithMigration(ProjectCodec.encode(migrated))
+        XCTAssertFalse(reopenedResult.wasMigrated)
+        let reopened = reopenedResult.project
+        XCTAssertEqual(reopened.id, migrated.id)
+        XCTAssertEqual(reopened, migrated)
+        XCTAssertNotEqual(Project().id, Project().id)
+        let missingID = Data("{\"formatVersion\":6,\"name\":\"Invalid\",\"walls\":[]}".utf8)
+        XCTAssertThrowsError(try ProjectCodec.decode(missingID))
+        var collision = Project(); collision.id = Level.groundID
+        XCTAssertThrowsError(try collision.validate())
+    }
+    func testCheckedInVersionFiveExamplesMigrateAndReopen() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        for (name, roomCount) in [("StudioHouse", 1), ("TwoRoomHouse", 2)] {
+            let url = root.appendingPathComponent("Examples/\(name).json")
+            let original = try Data(contentsOf: url)
+            let result = try ProjectCodec.decodeWithMigration(original)
+            XCTAssertTrue(result.wasMigrated)
+            XCTAssertEqual(result.project.detectedRooms().count, roomCount)
+            let reopened = try ProjectCodec.decodeWithMigration(ProjectCodec.encode(result.project))
+            XCTAssertFalse(reopened.wasMigrated)
+            XCTAssertEqual(reopened.project, result.project)
+            XCTAssertEqual(try Data(contentsOf: url), original)
+        }
+    }
+    func testIFCProjectIDPersistsAcrossExportsAndSaveReopen() throws {
+        var history = ProjectHistory()
+        try history.perform(.addWall(.init(x: 0, y: 0), .init(x: 4, y: 0)))
+        let project = history.project
+        let reopened = try ProjectCodec.decode(ProjectCodec.encode(project))
+        let globalID = IFCGlobalID.encode(project.id)
+        let first = try XCTUnwrap(String(data: IFCExport.preview(project: project).data, encoding: .utf8))
+        let second = try XCTUnwrap(String(data: IFCExport.preview(project: reopened).data, encoding: .utf8))
+        XCTAssertTrue(first.contains("IFCPROJECT('\(globalID)'"))
+        XCTAssertTrue(second.contains("IFCPROJECT('\(globalID)'"))
+    }
+    func testIFCPreviewReportsOmissionsAndPreservesElementIDs() throws {
+        let project = try TwoRoomHouseExample.make()
+        let result = try IFCExport.preview(project: project)
+        let text = try XCTUnwrap(String(data: result.data, encoding: .utf8))
+        XCTAssertTrue(text.contains("FILE_SCHEMA(('IFC4'))"))
+        XCTAssertTrue(text.contains(IFCGlobalID.encode(project.walls[0].id)))
+        XCTAssertTrue(text.contains(IFCGlobalID.encode(try XCTUnwrap(project.walls[0].openings.first).id)))
+        XCTAssertTrue(text.contains("IFCFURNITURE('\(IFCGlobalID.encode(try XCTUnwrap(project.furniture?.first).id))'"))
+        XCTAssertTrue(result.omissions.contains { $0.contains("Furniture") })
+        XCTAssertTrue(result.omissions.contains { $0.contains("Rooms") })
+        XCTAssertTrue(result.omissions.contains { $0.contains("swing") })
+        XCTAssertThrowsError(try IFCExport.preview(project: Project()))
+    }
+    func testIFCGlobalIDMatchesReferenceVectorsAndRoundTrips() throws {
+        let vectors = [
+            ("00000000-0000-0000-0000-000000000001", "0000000000000000000001"),
+            ("00112233-4455-6677-8899-aabbccddeeff", "004I8pH5LcTuYPghlCtUx$"),
+            ("ffffffff-ffff-ffff-ffff-ffffffffffff", "3$$$$$$$$$$$$$$$$$$$$$")
+        ]
+        for (text, encoded) in vectors {
+            let id = try XCTUnwrap(UUID(uuidString: text))
+            XCTAssertEqual(IFCGlobalID.encode(id), encoded)
+            XCTAssertEqual(IFCGlobalID.decode(encoded), id)
+        }
+        XCTAssertNil(IFCGlobalID.decode("4$$$$$$$$$$$$$$$$$$$$$"))
+        XCTAssertNil(IFCGlobalID.decode("000000000000000000000!"))
+        XCTAssertNil(IFCGlobalID.decode("short"))
+        for _ in 0..<100 { let id = UUID(); XCTAssertEqual(IFCGlobalID.decode(IFCGlobalID.encode(id)), id) }
+    }
+    func testPlanDXFContainsMetreUnitsAndHostedOpeningLayers() throws {
+        let project = try TwoRoomHouseExample.make()
+        let data = try PlanDXF.export(project: project, levelID: Level.groundID)
+        let text = try XCTUnwrap(String(data: data, encoding: .utf8))
+        XCTAssertTrue(text.contains("9\n$INSUNITS\n70\n6\n"))
+        XCTAssertTrue(text.contains("0\nLINE\n8\nDOORS\n"))
+        XCTAssertTrue(text.contains("0\nLINE\n8\nWINDOWS\n"))
+        XCTAssertTrue(text.hasSuffix("0\nEOF\n"))
+        XCTAssertThrowsError(try PlanDXF.export(project: project, levelID: UUID()))
+        XCTAssertThrowsError(try PlanDXF.export(project: Project(), levelID: Level.groundID))
+    }
+    func testSaveStateDoesNotMarkReplacementProjectSavedFromStaleExport() throws {
+        let empty = Project()
+        var state = ProjectSaveState(savedProject: empty)
+        XCTAssertFalse(state.hasUnsavedChanges(empty))
+        var firstHistory = ProjectHistory()
+        try firstHistory.perform(.renameProject("First"))
+        let first = firstHistory.project, firstSession = state.sessionID
+        XCTAssertTrue(state.hasUnsavedChanges(first))
+        state.replaceSession(savedProject: nil)
+        XCTAssertTrue(state.hasUnsavedChanges(empty))
+        XCTAssertFalse(state.markSaved(first, sessionID: firstSession))
+        XCTAssertTrue(state.hasUnsavedChanges(empty))
+        let current = state.sessionID
+        XCTAssertTrue(state.markSaved(empty, sessionID: current))
+        XCTAssertFalse(state.hasUnsavedChanges(empty))
+        XCTAssertTrue(state.hasUnsavedChanges(first))
+        state.markUnsaved()
+        XCTAssertTrue(state.hasUnsavedChanges(empty))
+    }
+    func testRoomScheduleReportsCentreLineAreasAndCoverage() throws {
+        let project = try TwoRoomHouseExample.make()
+        let csv = try XCTUnwrap(String(data: RoomSchedule.csv(project: project), encoding: .utf8))
+        XCTAssertTrue(csv.contains("Centre-line area (m2)"))
+        XCTAssertTrue(csv.contains("\"Living\""))
+        XCTAssertTrue(csv.contains("\"Bedroom\""))
+        XCTAssertTrue(csv.contains("\"24.0\""))
+        XCTAssertTrue(csv.contains("incomplete or unsupported geometry may be omitted"))
+        XCTAssertTrue(csv.contains(try XCTUnwrap(project.roomLabels?.first?.id.uuidString)))
+        let empty = try XCTUnwrap(String(data: RoomSchedule.csv(project: Project()), encoding: .utf8))
+        XCTAssertTrue(empty.contains("No detected rooms"))
+        XCTAssertTrue(empty.contains("may be omitted"))
+    }
+    func testRoomScheduleProtectsSpreadsheetFormulaNames() throws {
+        var history = ProjectHistory(project: try StudioHouseExample.make())
+        var label = try XCTUnwrap(history.project.roomLabels?.first)
+        label.name = "=1+1"
+        try history.perform(.renameRoom(label))
+        let csv = try XCTUnwrap(String(data: RoomSchedule.csv(project: history.project), encoding: .utf8))
+        XCTAssertTrue(csv.contains("\"'=1+1\""))
+    }
+    func testOpeningScheduleContainsHostedOpeningsAndEscapesLevelNames() throws {
+        var history = ProjectHistory()
+        let level = Level(id: UUID(), name: "Upper, \"Nord\"", elevation: 3)
+        try history.perform(.addLevel(level))
+        try history.perform(.addWall(.init(x: 0, y: 0), .init(x: 5, y: 0), levelID: level.id))
+        let wallID = history.project.walls[0].id
+        try history.perform(.addWindow(wallID))
+        let opening = try XCTUnwrap(history.project.walls[0].openings.first)
+        let csv = try XCTUnwrap(String(data: OpeningSchedule.csv(project: history.project), encoding: .utf8))
+        XCTAssertTrue(csv.contains("\"Upper, \"\"Nord\"\"\""))
+        XCTAssertTrue(csv.contains(wallID.uuidString))
+        XCTAssertTrue(csv.contains(opening.id.uuidString))
+        XCTAssertTrue(csv.contains("\"Window\",\"2.5\",\"1.2\",\"1.4\",\"0.9\""))
+        XCTAssertEqual(csv.components(separatedBy: "\r\n").count, 3)
+        var invalid = history.project; invalid.formatVersion = 999
+        XCTAssertThrowsError(try OpeningSchedule.csv(project: invalid))
+    }
+    func testOpeningScheduleProtectsSpreadsheetFormulaNames() throws {
+        var history = ProjectHistory()
+        let level = Level(id: UUID(), name: "=1+1", elevation: 3)
+        try history.perform(.addLevel(level))
+        try history.perform(.addWall(.init(x: 0, y: 0), .init(x: 4, y: 0), levelID: level.id))
+        try history.perform(.addDoor(history.project.walls[0].id))
+        let csv = try XCTUnwrap(String(data: OpeningSchedule.csv(project: history.project), encoding: .utf8))
+        XCTAssertTrue(csv.contains("\"'=1+1\""))
+    }
+    func testWallLengthEditCarriesJoinedEndpointAndOpening() throws {
+        var history = ProjectHistory()
+        let points = [PlanPoint(x: 0, y: 0), .init(x: 4, y: 0), .init(x: 4, y: 3), .init(x: 0, y: 3)]
+        try history.performBatch(points.indices.map { .addWall(points[$0], points[($0 + 1) % points.count]) })
+        let selected = history.project.walls[0].id, neighbour = history.project.walls[1].id
+        try history.perform(.addDoor(neighbour))
+        let room = try XCTUnwrap(history.project.detectedRooms().first)
+        let label = RoomLabel(id: UUID(), levelID: Level.groundID, wallIDs: room.wallIDs, name: "Room")
+        try history.perform(.renameRoom(label))
+        let before = history.project
+        let oldOpening = before.walls[1].openings[0]
+        try history.perform(.updateWall(selected, length: 5, height: 3, thickness: 0.2))
+        let after = history.project
+        XCTAssertEqual(after.walls[0].end, after.walls[1].start)
+        XCTAssertEqual(after.walls[1].openings[0].id, oldOpening.id)
+        XCTAssertEqual(after.walls[1].openings[0].offset, oldOpening.offset + after.walls[1].length - before.walls[1].length, accuracy: 1e-8)
+        XCTAssertEqual(try XCTUnwrap(after.detectedRooms().first).area, 13.5, accuracy: 1e-8)
+        XCTAssertEqual(after.roomLabels?.first?.id, label.id)
+        XCTAssertEqual(try ProjectCodec.decode(ProjectCodec.encode(after)), after)
+        history.undo(); XCTAssertEqual(history.project, before)
+        history.redo(); XCTAssertEqual(history.project, after)
+    }
+    func testWallLengthEditRejectsNewCrossingAtomically() throws {
+        var history = ProjectHistory()
+        try history.perform(.addWall(.init(x: 0, y: 0), .init(x: 4, y: 0)))
+        try history.perform(.addWall(.init(x: 5, y: -1), .init(x: 5, y: 1)))
+        let before = history.project
+        XCTAssertThrowsError(try history.perform(.updateWall(before.walls[0].id, length: 6, height: 3, thickness: 0.2)))
+        XCTAssertEqual(history.project, before)
+    }
+    func testWallLengthEditRejectsInvalidAdjacentOpening() throws {
+        var history = ProjectHistory()
+        try history.perform(.addWall(.init(x: 0, y: 0), .init(x: 4, y: 0)))
+        try history.perform(.addWall(.init(x: 4, y: 0), .init(x: 0, y: 0.5)))
+        try history.perform(.addDoor(history.project.walls[1].id))
+        let before = history.project
+        var direct = before
+        XCTAssertThrowsError(try Operation.updateWall(before.walls[0].id, length: 0.1, height: 3, thickness: 0.2).apply(to: &direct))
+        XCTAssertEqual(direct, before)
+    }
+    func testRecoverySessionDoesNotOverwriteWhileAnotherWriterHoldsLock() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("draft.json")
+        var session = try ProjectDraftSession(url: url)
+        let descriptor = open(url.appendingPathExtension("lock").path, O_CREAT | O_RDWR, mode_t(0o600))
+        XCTAssertGreaterThanOrEqual(descriptor, 0)
+        guard descriptor >= 0 else { return }
+        defer { close(descriptor) }
+        XCTAssertEqual(flock(descriptor, LOCK_EX | LOCK_NB), 0)
+        XCTAssertThrowsError(try session.save(Project())) { error in
+            guard case ProjectDraftSession.Conflict.writeInProgress = error else { return XCTFail("Expected a busy recovery lock: \(error)") }
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+        XCTAssertEqual(flock(descriptor, LOCK_UN), 0)
+        let project = Project()
+        try session.save(project)
+        XCTAssertEqual(try ProjectCodec.decode(Data(contentsOf: url)), project)
+    }
+    func testConnectedMoveRejectsNewCrossingWithoutLosingHistory() throws {
+        var history = ProjectHistory()
+        try history.perform(.addWall(.init(x: 0, y: 0), .init(x: 4, y: 0)))
+        try history.perform(.addWall(.init(x: 2, y: 1), .init(x: 2, y: 3)))
+        let wallID = history.project.walls[0].id
+        let before = history.project
+        XCTAssertThrowsError(try history.perform(.moveConnectedWall(wallID, dx: 0, dy: 2)))
+        XCTAssertEqual(history.project, before)
+        history.undo()
+        XCTAssertEqual(history.project.walls.count, 1)
+        history.redo()
+        XCTAssertEqual(history.project, before)
+    }
+    func testConnectedMoveAllowsExistingCrossingsToBeRepaired() throws {
+        var history = ProjectHistory()
+        try history.perform(.addWall(.init(x: 0, y: 0), .init(x: 4, y: 0)))
+        try history.perform(.addWall(.init(x: 2, y: -1), .init(x: 2, y: 1)))
+        let wallID = history.project.walls[0].id
+        try history.perform(.moveConnectedWall(wallID, dx: 0, dy: 0.2))
+        XCTAssertEqual(history.project.walls[0].start.y, 0.2, accuracy: 1e-8)
+        try history.perform(.moveConnectedWall(wallID, dx: 0, dy: 2))
+        XCTAssertEqual(history.project.walls[0].start.y, 2.2, accuracy: 1e-8)
+    }
+    func testImportRejectsUnknownFieldsWithoutChangingSource() throws {
+        let project = try StudioHouseExample.make()
+        let encoded = try ProjectCodec.encode(project)
+        var root = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        var walls = try XCTUnwrap(root["walls"] as? [[String: Any]])
+        var openings = try XCTUnwrap(walls[0]["openings"] as? [[String: Any]])
+        openings[0]["fireRating"] = "future metadata"
+        walls[0]["openings"] = openings
+        root["walls"] = walls
+        let extended = try JSONSerialization.data(withJSONObject: root)
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("project.json")
+        try extended.write(to: url)
+        XCTAssertThrowsError(try ProjectCodec.decode(Data(contentsOf: url))) { error in
+            XCTAssertTrue(error.localizedDescription.contains("walls[0].openings[0]"))
+            XCTAssertTrue(error.localizedDescription.contains("fireRating"))
+        }
+        XCTAssertThrowsError(try ProjectDraftSession(url: url))
+        XCTAssertEqual(try Data(contentsOf: url), extended)
+        var topLevel = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        topLevel["extra"] = true
+        XCTAssertThrowsError(try ProjectCodec.decode(JSONSerialization.data(withJSONObject: topLevel)))
+    }
+    func testPlanPDFUsesFixedScaleAndRejectsOversize() throws {
+        var history = ProjectHistory()
+        try history.perform(.addWall(.init(x: 0, y: 0), .init(x: 4, y: 0)))
+        let wallID = try XCTUnwrap(history.project.walls.first?.id)
+        try history.perform(.addDoor(wallID))
+        let data = try PlanPDF.export(project: history.project, levelID: Level.groundID)
+        let text = try XCTUnwrap(String(data: data, encoding: .utf8))
+        XCTAssertTrue(text.hasPrefix("%PDF-1.4"))
+        XCTAssertTrue(text.contains("1:100 - print at actual size"))
+        XCTAssertTrue(text.contains("(D) Tj"))
+        let calibration = try XCTUnwrap(text.components(separatedBy: "% scale calibration: five metres\n").dropFirst().first)
+        let line = try XCTUnwrap(calibration.split(separator: "\n").first)
+        let tokens = line.split(separator: " ")
+        XCTAssertGreaterThanOrEqual(tokens.count, 9)
+        guard tokens.count >= 9 else { return }
+        let start = try XCTUnwrap(Double(tokens[2])), end = try XCTUnwrap(Double(tokens[5]))
+        XCTAssertEqual((end - start) * 25.4 / 72, 50, accuracy: 0.0001)
+        XCTAssertEqual(PlanPDF.pointsPerMetre * 0.0254 / 72 * 100, 1, accuracy: 1e-12)
+        XCTAssertThrowsError(try PlanPDF.export(project: history.project, levelID: UUID()))
+        XCTAssertThrowsError(try PlanPDF.export(project: Project(), levelID: Level.groundID))
+        try history.perform(.addWall(.init(x: 0, y: 1), .init(x: 100, y: 1)))
+        XCTAssertThrowsError(try PlanPDF.export(project: history.project, levelID: Level.groundID))
+    }
+    func testConnectedWallMoveKeepsRoomAndHostedOpeningUndoable() throws {
+        var history = ProjectHistory()
+        let points = [PlanPoint(x: 0, y: 0), .init(x: 4, y: 0), .init(x: 4, y: 3), .init(x: 0, y: 3)]
+        try history.performBatch(points.indices.map { .addWall(points[$0], points[($0 + 1) % points.count]) })
+        let movedID = history.project.walls[2].id
+        let adjacentID = history.project.walls[3].id
+        try history.perform(.addDoor(adjacentID))
+        let before = history.project
+        let opening = try XCTUnwrap(before.walls[3].openings.first)
+        try history.perform(.moveConnectedWall(movedID, dx: 0, dy: 1))
+        let after = history.project
+        XCTAssertEqual(after.walls[1].end, .init(x: 4, y: 4))
+        XCTAssertEqual(after.walls[3].start, .init(x: 0, y: 4))
+        XCTAssertEqual(after.walls[3].openings[0].id, opening.id)
+        XCTAssertEqual(after.walls[3].openings[0].offset, opening.offset + 1, accuracy: 1e-8)
+        XCTAssertEqual(try XCTUnwrap(after.detectedRooms().first).area, 16, accuracy: 1e-8)
+        XCTAssertEqual(try ProjectCodec.decode(ProjectCodec.encode(after)), after)
+        history.undo(); XCTAssertEqual(history.project, before)
+        history.redo(); XCTAssertEqual(history.project, after)
+        XCTAssertThrowsError(try history.perform(.moveConnectedWall(movedID, dx: 0, dy: -3.8)))
+        XCTAssertEqual(history.project, after)
+    }
+    func testConnectedMoveDoesNotAffectOtherLevelsOrPartiallyApply() throws {
+        var history = ProjectHistory()
+        let upper = Level(id: UUID(), name: "Upper", elevation: 3)
+        try history.perform(.addLevel(upper))
+        try history.perform(.addWall(.init(x: 0, y: 0), .init(x: 4, y: 0)))
+        try history.perform(.addWall(.init(x: 0, y: 0), .init(x: 0, y: 3)))
+        try history.perform(.addWall(.init(x: 0, y: 0), .init(x: 0, y: 3), levelID: upper.id))
+        let wallID = history.project.walls[0].id
+        let upperWall = history.project.walls[2]
+        try history.perform(.moveConnectedWall(wallID, dx: 0, dy: 1))
+        XCTAssertEqual(history.project.walls[2], upperWall)
+        var direct = history.project
+        let before = direct
+        XCTAssertThrowsError(try Operation.moveConnectedWall(wallID, dx: 0, dy: 2).apply(to: &direct))
+        XCTAssertEqual(direct, before)
+    }
+    func testRoomAreaSurvivesLargeCoordinateTranslationAndRoundTrip() throws {
+        let origin = 1_000_000_000.0
+        let points = [PlanPoint(x: origin, y: origin), PlanPoint(x: origin + 4, y: origin),
+                      PlanPoint(x: origin + 4, y: origin + 3), PlanPoint(x: origin, y: origin + 3)]
+        var history = ProjectHistory()
+        try history.performBatch(points.indices.map { .addWall(points[$0], points[($0 + 1) % points.count]) })
+        let saved = try ProjectCodec.decode(ProjectCodec.encode(history.project))
+        let room = try XCTUnwrap(saved.detectedRooms().first)
+        XCTAssertEqual(saved.detectedRooms().count, 1)
+        XCTAssertEqual(room.area, 12, accuracy: 0.0001)
+        XCTAssertEqual(room.labelPosition.x, origin + 2, accuracy: 0.0001)
+        XCTAssertEqual(room.labelPosition.y, origin + 1.5, accuracy: 0.0001)
+        history.undo()
+        XCTAssertTrue(history.project.walls.isEmpty)
+        history.redo()
+        XCTAssertEqual(history.project, saved)
+    }
     func testWallDoorResizeAndRoundTrip() throws {
         var project = Project()
         try Operation.addWall(.init(x: 0, y: 0), .init(x: 4, y: 0)).apply(to: &project)
@@ -74,7 +513,8 @@ final class ProjectTests: XCTestCase {
     func testSerializedCommandsReplayWithStableIdentifiers() throws {
         let create = Operation.addWall(.init(x: 0, y: 0), .init(x: 4, y: 0))
         let command = try JSONDecoder().decode(Operation.self, from: JSONEncoder().encode(create))
-        var first = ProjectHistory(), second = ProjectHistory()
+        let initial = Project()
+        var first = ProjectHistory(project: initial), second = ProjectHistory(project: initial)
         try first.perform(create); try second.perform(command)
         XCTAssertEqual(first.project, second.project)
         let id = try XCTUnwrap(first.project.walls.first?.id)
@@ -127,7 +567,7 @@ final class ProjectTests: XCTestCase {
         {"formatVersion":1,"name":"Legacy","walls":[{"id":"00000000-0000-0000-0000-000000000002","start":{"x":0,"y":0},"end":{"x":4,"y":0},"height":2.7,"thickness":0.2,"openings":[]}]}
         """
         let project = try ProjectCodec.decode(Data(legacy.utf8))
-        XCTAssertEqual(project.formatVersion, 5)
+        XCTAssertEqual(project.formatVersion, 6)
         XCTAssertEqual(project.walls(on: Level.groundID).count, 1)
         XCTAssertEqual(try ProjectCodec.decode(ProjectCodec.encode(project)), project)
     }
@@ -157,7 +597,7 @@ final class ProjectTests: XCTestCase {
     func testVersionTwoMigration() throws {
         let legacy = Data("{\"formatVersion\":2,\"name\":\"Legacy\",\"walls\":[]}".utf8)
         let project = try ProjectCodec.decode(legacy)
-        XCTAssertEqual(project.formatVersion, 5)
+        XCTAssertEqual(project.formatVersion, 6)
         XCTAssertNil(project.furniture)
     }
     func testMultipleOpeningsPlacementValidationAndHistory() throws {
@@ -192,7 +632,7 @@ final class ProjectTests: XCTestCase {
     func testVersionThreeMigration() throws {
         let legacy = Data("{\"formatVersion\":3,\"name\":\"Legacy\",\"walls\":[]}".utf8)
         let project = try ProjectCodec.decode(legacy)
-        XCTAssertEqual(project.formatVersion, 5)
+        XCTAssertEqual(project.formatVersion, 6)
     }
     func testLevelEditAndDeletionProtectsContents() throws {
         var history = ProjectHistory()
@@ -275,7 +715,7 @@ final class ProjectTests: XCTestCase {
     }
     func testVersionFourMigration() throws {
         let legacy = Data("{\"formatVersion\":4,\"name\":\"Legacy\",\"walls\":[]}".utf8)
-        XCTAssertEqual(try ProjectCodec.decode(legacy).formatVersion, 5)
+        XCTAssertEqual(try ProjectCodec.decode(legacy).formatVersion, 6)
     }
     func testRecoveryDraftRoundTripAndInvalidSavePreservesPreviousData() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
@@ -290,6 +730,37 @@ final class ProjectTests: XCTestCase {
         invalid.formatVersion = 999
         XCTAssertThrowsError(try draft.save(invalid))
         XCTAssertEqual(try draft.load(), history.project)
+    }
+    func testRecoverySessionPreservesInterveningChanges() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("draft.json")
+        var first = try ProjectDraftSession(url: url)
+        var second = try ProjectDraftSession(url: url)
+        XCTAssertNil(first.recoveredProject)
+        var history = ProjectHistory()
+        try history.perform(.renameProject("First"))
+        try first.save(history.project)
+        let original = try Data(contentsOf: url)
+        try history.perform(.renameProject("Second"))
+        XCTAssertThrowsError(try second.save(history.project)) { XCTAssertTrue($0 is ProjectDraftSession.Conflict) }
+        XCTAssertEqual(try Data(contentsOf: url), original)
+        try first.save(history.project)
+        var third = try ProjectDraftSession(url: url)
+        XCTAssertEqual(third.recoveredProject, history.project)
+        try FileManager.default.removeItem(at: url)
+        XCTAssertThrowsError(try third.save(history.project)) { XCTAssertTrue($0 is ProjectDraftSession.Conflict) }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+    }
+    func testRecoverySessionRejectsDamagedDraftWithoutModifyingIt() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("draft.json")
+        let bytes = Data("damaged".utf8)
+        try bytes.write(to: url)
+        XCTAssertThrowsError(try ProjectDraftSession(url: url))
+        XCTAssertEqual(try Data(contentsOf: url), bytes)
     }
     func testInvalidRecoveryDraftFailsWithoutChangingFile() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
@@ -415,7 +886,7 @@ final class ProjectTests: XCTestCase {
     func testInvalidFilesAndDegenerateWallsAreRejected() throws {
         var project = Project()
         XCTAssertThrowsError(try Operation.addWall(.init(x: 0, y: 0), .init(x: 0, y: 0)).apply(to: &project))
-        project.formatVersion = 6
+        project.formatVersion = 7
         XCTAssertThrowsError(try project.validate())
     }
 }

@@ -1,4 +1,9 @@
 import Foundation
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
 
 // All distances are metres, in a right-handed plan with y mapped to 3D z.
 public struct PlanPoint: Codable, Equatable {
@@ -74,7 +79,8 @@ public struct Furniture: Codable, Identifiable, Equatable {
 }
 public struct Project: Codable, Equatable {
     public init() {}
-    public var formatVersion = 5
+    public var id = UUID()
+    public var formatVersion = 6
     public var name = "Untitled Project"
     public var walls: [Wall] = []
     // Missing values decode older files. The ground level has a fixed, reserved ID.
@@ -83,6 +89,20 @@ public struct Project: Codable, Equatable {
     public var furniture: [Furniture]? = nil
     public var levels: [Level] { [Level.ground] + (additionalLevels ?? []) }
     public func walls(on levelID: UUID) -> [Wall] { walls.filter { ($0.levelID ?? Level.groundID) == levelID } }
+
+    private enum CodingKeys: String, CodingKey { case id, formatVersion, name, walls, additionalLevels, roomLabels, furniture }
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        formatVersion = try container.decode(Int.self, forKey: .formatVersion)
+        // Old formats have no project identity. It becomes durable on next save.
+        if formatVersion < 6 { id = try container.decodeIfPresent(UUID.self, forKey: .id) ?? UUID() }
+        else { id = try container.decode(UUID.self, forKey: .id) }
+        name = try container.decode(String.self, forKey: .name)
+        walls = try container.decode([Wall].self, forKey: .walls)
+        additionalLevels = try container.decodeIfPresent([Level].self, forKey: .additionalLevels)
+        roomLabels = try container.decodeIfPresent([RoomLabel].self, forKey: .roomLabels)
+        furniture = try container.decodeIfPresent([Furniture].self, forKey: .furniture)
+    }
 }
 
 public enum ProjectError: LocalizedError {
@@ -105,10 +125,12 @@ public enum Operation: Codable {
     case deleteFurniture(UUID)
     case updateWall(UUID, length: Double, height: Double, thickness: Double)
     case insertOpening(wallID: UUID, openingID: UUID, kind: OpeningKind?)
+    case insertOpeningRecord(wallID: UUID, opening: Opening)
     case splitWall(wallID: UUID, distance: Double, newWallID: UUID)
     public static func splitWall(_ wallID: UUID, distance: Double) -> Self { .splitWall(wallID: wallID, distance: distance, newWallID: UUID()) }
     case setWallThickness(UUID, Double)
     case moveWall(UUID, dx: Double, dy: Double)
+    case moveConnectedWall(UUID, dx: Double, dy: Double)
     case updateDoor(wallID: UUID, openingID: UUID, offset: Double, width: Double, height: Double)
     case configureOpening(wallID: UUID, openingID: UUID, offset: Double, width: Double, height: Double, sill: Double, hinge: DoorHinge, swing: DoorSwing)
     case deleteDoor(wallID: UUID, openingID: UUID)
@@ -164,12 +186,38 @@ public enum Operation: Codable {
         case let .updateWall(id, length, height, thickness):
             guard let index = project.walls.firstIndex(where: { $0.id == id }) else { throw ProjectError.invalid("Wall no longer exists.") }
             guard length.isFinite, height.isFinite, thickness.isFinite, length >= 0.1, height >= 0.2, thickness >= 0.05, length <= 1000, height <= 100, thickness <= 10 else { throw ProjectError.invalid("Enter valid positive dimensions within the supported range.") }
-            var wall = project.walls[index]
+            let original = project.walls[index]
+            var wall = original
             guard wall.openings.allSatisfy({ $0.offset + $0.width / 2 <= length && $0.height + $0.sillHeight <= height }) else { throw ProjectError.invalid("The wall must contain its opening.") }
-            let scale = length / wall.length
-            wall.end = PlanPoint(x: wall.start.x + (wall.end.x - wall.start.x) * scale, y: wall.start.y + (wall.end.y - wall.start.y) * scale)
+            if length != wall.length {
+                let scale = length / wall.length
+                wall.end = PlanPoint(x: wall.start.x + (wall.end.x - wall.start.x) * scale, y: wall.start.y + (wall.end.y - wall.start.y) * scale)
+            }
             wall.height = height; wall.thickness = thickness
-            project.walls[index] = wall
+            var candidate = project
+            candidate.walls[index] = wall
+            var affected: Set<Int> = [index]
+            if wall.end != original.end {
+                let level = original.levelID ?? Level.groundID
+                for other in candidate.walls.indices where other != index {
+                    let neighbour = project.walls[other]
+                    guard (neighbour.levelID ?? Level.groundID) == level else { continue }
+                    if neighbour.start == original.end {
+                        candidate.walls[other].start = wall.end
+                        let lengthChange = candidate.walls[other].length - neighbour.length
+                        for opening in candidate.walls[other].openings.indices {
+                            candidate.walls[other].openings[opening].offset += lengthChange
+                        }
+                        affected.insert(other)
+                    } else if neighbour.end == original.end {
+                        candidate.walls[other].end = wall.end
+                        affected.insert(other)
+                    }
+                }
+            }
+            try candidate.validate()
+            try rejectNewUnjoinedIntersections(before: project, after: candidate, affected: affected)
+            project = candidate
         case let .insertOpening(wallID, openingID, kind):
             guard let index = project.walls.firstIndex(where: { $0.id == wallID }) else { throw ProjectError.invalid("Wall no longer exists.") }
             let wall = project.walls[index]
@@ -181,6 +229,12 @@ public enum Operation: Codable {
                 throw ProjectError.invalid("There is not enough clear space on this wall for the opening.")
             }
             project.walls[index].openings.append(Opening(id: openingID, kind: kind, offset: offset, width: width, height: height))
+        case let .insertOpeningRecord(wallID, opening):
+            guard let index = project.walls.firstIndex(where: { $0.id == wallID }) else { throw ProjectError.invalid("Wall no longer exists.") }
+            var candidate = project
+            candidate.walls[index].openings.append(opening)
+            try candidate.validate()
+            project = candidate
         case let .splitWall(wallID, distance, newWallID):
             guard let index = project.walls.firstIndex(where: { $0.id == wallID }) else { throw ProjectError.invalid("Wall no longer exists.") }
             let wall = project.walls[index]
@@ -219,6 +273,34 @@ public enum Operation: Codable {
             wall.start.x += dx; wall.start.y += dy; wall.end.x += dx; wall.end.y += dy
             guard wall.start.x.isFinite, wall.start.y.isFinite, wall.end.x.isFinite, wall.end.y.isFinite else { throw ProjectError.invalid("Invalid movement.") }
             project.walls[index] = wall
+        case let .moveConnectedWall(id, dx, dy):
+            guard let selected = project.walls.first(where: { $0.id == id }), dx.isFinite, dy.isFinite else {
+                throw ProjectError.invalid("Select an existing wall and enter a valid movement.")
+            }
+            let level = selected.levelID ?? Level.groundID
+            func translated(_ point: PlanPoint) -> PlanPoint { .init(x: point.x + dx, y: point.y + dy) }
+            var candidate = project
+            var affected = Set<Int>()
+            for index in candidate.walls.indices {
+                let wall = candidate.walls[index]
+                guard (wall.levelID ?? Level.groundID) == level else { continue }
+                let moveStart = wall.id == id || wall.start == selected.start || wall.start == selected.end
+                let moveEnd = wall.id == id || wall.end == selected.start || wall.end == selected.end
+                guard moveStart || moveEnd else { continue }
+                affected.insert(index)
+                if moveStart { candidate.walls[index].start = translated(wall.start) }
+                if moveEnd { candidate.walls[index].end = translated(wall.end) }
+                // If only the start moved, measure openings from the fixed end.
+                if moveStart && !moveEnd {
+                    let lengthChange = candidate.walls[index].length - wall.length
+                    for opening in candidate.walls[index].openings.indices {
+                        candidate.walls[index].openings[opening].offset += lengthChange
+                    }
+                }
+            }
+            try candidate.validate()
+            try rejectNewUnjoinedIntersections(before: project, after: candidate, affected: affected)
+            project = candidate
         case let .updateDoor(wallID, openingID, offset, width, height):
             guard let index = project.walls.firstIndex(where: { $0.id == wallID }),
                   let openingIndex = project.walls[index].openings.firstIndex(where: { $0.id == openingID }) else {
@@ -271,9 +353,9 @@ public enum Operation: Codable {
 
 public extension Project {
     func validate() throws {
-        guard formatVersion == 5 else { throw ProjectError.invalid("Unsupported project version \(formatVersion).") }
+        guard formatVersion == 6 else { throw ProjectError.invalid("Unsupported project version \(formatVersion).") }
         guard !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, name.count <= 100 else { throw ProjectError.invalid("The project name is invalid.") }
-        var ids = Set<UUID>()
+        var ids = Set<UUID>([id])
         for level in levels {
             guard ids.insert(level.id).inserted, !level.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, level.name.count <= 100,
                   level.elevation.isFinite, abs(level.elevation) <= 1000 else { throw ProjectError.invalid("The file contains an invalid level.") }
@@ -433,16 +515,21 @@ public extension Project {
                     if edge == initial { closed = true; break }
                 }
                 guard closed, points.count >= 3, isSimplePolygon(points) else { continue }
+                // Translate before applying the shoelace formula: multiplying large
+                // world coordinates loses the small differences that define a room.
+                let origin = points[0]
                 var twiceArea = 0.0, cx = 0.0, cy = 0.0
                 for index in points.indices {
                     let a = points[index], b = points[(index + 1) % points.count]
-                    let cross = a.x * b.y - b.x * a.y
-                    twiceArea += cross; cx += (a.x + b.x) * cross; cy += (a.y + b.y) * cross
+                    let ax = a.x - origin.x, ay = a.y - origin.y
+                    let bx = b.x - origin.x, by = b.y - origin.y
+                    let cross = ax * by - bx * ay
+                    twiceArea += cross; cx += (ax + bx) * cross; cy += (ay + by) * cross
                 }
                 // The outer face has negative winding; only bounded faces are rooms.
                 guard twiceArea > 0.000001 else { continue }
                 rooms.append(DetectedRoom(boundary: points, wallIDs: boundaryIDs.sorted { $0.uuidString < $1.uuidString }, area: twiceArea / 2,
-                                          labelPosition: PlanPoint(x: cx / (3 * twiceArea), y: cy / (3 * twiceArea))))
+                                          labelPosition: PlanPoint(x: origin.x + cx / (3 * twiceArea), y: origin.y + cy / (3 * twiceArea))))
             }
         }
         // Holes and nested disconnected loops need a richer topology model. Avoid
@@ -463,6 +550,19 @@ public extension Project {
                 i != j && (room.boundary.contains { contains($0, polygon: other.boundary) } || other.boundary.contains { contains($0, polygon: room.boundary) })
             }
         }.map(\.element)
+    }
+}
+
+/// Existing ambiguous intersections may be repaired, but edits cannot add new ones.
+private func rejectNewUnjoinedIntersections(before: Project, after: Project, affected: Set<Int>) throws {
+    for i in after.walls.indices {
+        for j in after.walls.indices where j > i && (affected.contains(i) || affected.contains(j)) {
+            let a = after.walls[i], b = after.walls[j]
+            guard (a.levelID ?? Level.groundID) == (b.levelID ?? Level.groundID) else { continue }
+            if hasUnjoinedIntersection(a, b) && !hasUnjoinedIntersection(before.walls[i], before.walls[j]) {
+                throw ProjectError.invalid("This edit would create an unsplit wall crossing or overlap.")
+            }
+        }
     }
 }
 
@@ -519,16 +619,58 @@ private func isSimplePolygon(_ points: [PlanPoint]) -> Bool {
 /// The persistence boundary rejects unsupported versions and invalid data before use.
 public enum ProjectCodec {
     public static func decode(_ data: Data) throws -> Project {
+        try decodeWithMigration(data).project
+    }
+    /// Callers opening a user file should prompt for a save when migration occurred.
+    public static func decodeWithMigration(_ data: Data) throws -> (project: Project, wasMigrated: Bool) {
         var project = try JSONDecoder().decode(Project.self, from: data)
-        if (1...4).contains(project.formatVersion) { project.formatVersion = 5 }
+        try rejectUnsupportedFields(in: data)
+        let migrated = (1...5).contains(project.formatVersion)
+        if migrated { project.formatVersion = 6 }
         try project.validate()
-        return project
+        return (project, migrated)
     }
     public static func encode(_ project: Project) throws -> Data {
         try project.validate()
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         return try encoder.encode(project)
+    }
+
+    /// Codable ignores unknown keys by default. Reject them so a subsequent
+    /// export cannot silently erase data from a project produced elsewhere.
+    private static func rejectUnsupportedFields(in data: Data) throws {
+        guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw ProjectError.invalid("The project file must contain an object.")
+        }
+        func check(_ object: [String: Any], _ allowed: Set<String>, _ path: String) throws {
+            let extra = Set(object.keys).subtracting(allowed).sorted()
+            guard extra.isEmpty else { throw ProjectError.invalid("Unsupported project fields at \(path): \(extra.joined(separator: ", ")). The file was not opened.") }
+        }
+        func point(_ value: Any?, _ path: String) throws {
+            if let object = value as? [String: Any] { try check(object, ["x", "y"], path) }
+        }
+        try check(root, ["id", "formatVersion", "name", "walls", "additionalLevels", "roomLabels", "furniture"], "project")
+        for (index, wall) in (root["walls"] as? [[String: Any]] ?? []).enumerated() {
+            let path = "walls[\(index)]"
+            try check(wall, ["id", "start", "end", "levelID", "height", "thickness", "openings"], path)
+            try point(wall["start"], "\(path).start")
+            try point(wall["end"], "\(path).end")
+            for (openingIndex, opening) in (wall["openings"] as? [[String: Any]] ?? []).enumerated() {
+                try check(opening, ["id", "kind", "storedSillHeight", "hinge", "swing", "offset", "width", "height"], "\(path).openings[\(openingIndex)]")
+            }
+        }
+        for (index, level) in (root["additionalLevels"] as? [[String: Any]] ?? []).enumerated() {
+            try check(level, ["id", "name", "elevation"], "additionalLevels[\(index)]")
+        }
+        for (index, room) in (root["roomLabels"] as? [[String: Any]] ?? []).enumerated() {
+            try check(room, ["id", "levelID", "wallIDs", "name"], "roomLabels[\(index)]")
+        }
+        for (index, item) in (root["furniture"] as? [[String: Any]] ?? []).enumerated() {
+            let path = "furniture[\(index)]"
+            try check(item, ["id", "levelID", "kind", "position", "width", "depth", "rotation"], path)
+            try point(item["position"], "\(path).position")
+        }
     }
 }
 
@@ -544,6 +686,52 @@ public struct ProjectDraftStore {
         let data = try ProjectCodec.encode(project)
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try data.write(to: url, options: .atomic)
+    }
+}
+
+/// Tracks recovery bytes and coordinates writes between cooperating sessions.
+public struct ProjectDraftSession {
+    public enum Conflict: LocalizedError {
+        case changedExternally
+        case writeInProgress
+        public var errorDescription: String? {
+            switch self {
+            case .changedExternally: return "The recovery draft changed in another session."
+            case .writeInProgress: return "Another session is saving the recovery draft."
+            }
+        }
+    }
+    public let url: URL
+    public private(set) var recoveredProject: Project?
+    private var expectedData: Data?
+
+    public init(url: URL) throws {
+        self.url = url
+        let data = try Self.readIfPresent(url)
+        self.expectedData = data
+        self.recoveredProject = try data.map { try ProjectCodec.decode($0) }
+    }
+    public mutating func save(_ project: Project) throws {
+        let data = try ProjectCodec.encode(project)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        // Lock a stable sidecar rather than the draft itself: atomic replacement
+        // changes the draft's inode. Nonblocking avoids freezing the UI.
+        let lockURL = url.appendingPathExtension("lock")
+        let descriptor = open(lockURL.path, O_CREAT | O_RDWR, mode_t(0o600))
+        guard descriptor >= 0 else { throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno)) }
+        defer { close(descriptor) }
+        guard flock(descriptor, LOCK_EX | LOCK_NB) == 0 else {
+            if errno == EWOULDBLOCK || errno == EAGAIN { throw Conflict.writeInProgress }
+            throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
+        }
+        defer { flock(descriptor, LOCK_UN) }
+        guard try Self.readIfPresent(url) == expectedData else { throw Conflict.changedExternally }
+        try data.write(to: url, options: .atomic)
+        expectedData = data
+    }
+    private static func readIfPresent(_ url: URL) throws -> Data? {
+        do { return try Data(contentsOf: url) }
+        catch let error as NSError where error.domain == NSCocoaErrorDomain && error.code == NSFileReadNoSuchFileError { return nil }
     }
 }
 

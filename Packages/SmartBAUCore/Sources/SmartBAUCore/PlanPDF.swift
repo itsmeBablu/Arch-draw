@@ -1,0 +1,83 @@
+import Foundation
+
+/// A deliberately limited vector plan: one level, A4 landscape, 1:100.
+/// Printed dimensions are only to scale when the viewer prints at actual size.
+public enum PlanPDF {
+    public static let scale = 100.0
+    public static let pointsPerMetre = 72.0 / 0.0254 / scale
+    public static let pageWidth = 841.8898
+    public static let pageHeight = 595.2756
+
+    public static func export(project: Project, levelID: UUID) throws -> Data {
+        try project.validate()
+        guard let levelIndex = project.levels.firstIndex(where: { $0.id == levelID }) else { throw ProjectError.invalid("Level no longer exists.") }
+        let walls = project.walls(on: levelID)
+        guard !walls.isEmpty else { throw ProjectError.invalid("Add walls to this level before exporting a plan.") }
+        // Include wall thickness in the fit check. Never rescale a drawing to fit.
+        let minX = walls.map { min($0.start.x, $0.end.x) - $0.thickness / 2 }.min()!
+        let maxX = walls.map { max($0.start.x, $0.end.x) + $0.thickness / 2 }.max()!
+        let minY = walls.map { min($0.start.y, $0.end.y) - $0.thickness / 2 }.min()!
+        let maxY = walls.map { max($0.start.y, $0.end.y) + $0.thickness / 2 }.max()!
+        let margin = 36.0, topSpace = 72.0
+        guard (maxX - minX) * pointsPerMetre <= pageWidth - 2 * margin,
+              (maxY - minY) * pointsPerMetre <= pageHeight - margin - topSpace else {
+            throw ProjectError.invalid("This level does not fit on A4 landscape at 1:100.")
+        }
+        func number(_ value: Double) -> String { String(format: "%.4f", locale: Locale(identifier: "en_US_POSIX"), value) }
+        func x(_ value: Double) -> Double { margin + (value - minX) * pointsPerMetre }
+        func y(_ value: Double) -> Double { pageHeight - topSpace - (value - minY) * pointsPerMetre }
+        var commands = "0 0 0 RG 0 0 0 rg\nBT /F1 14 Tf 36 566 Td (SmartBAU Arch - floor plan - level \(levelIndex + 1)) Tj ET\n"
+        commands += "BT /F1 9 Tf 36 550 Td (A4 landscape - 1:100 - print at actual size) Tj ET\n"
+        commands += "BT /F1 8 Tf 36 537 Td (Schematic: walls and openings only; D = door, W = window) Tj ET\n"
+        for wall in walls {
+            let dx = (wall.end.x - wall.start.x) / wall.length
+            let dy = (wall.end.y - wall.start.y) / wall.length
+            func point(_ distance: Double) -> (Double, Double) {
+                (x(wall.start.x + dx * distance), y(wall.start.y + dy * distance))
+            }
+            func line(_ start: Double, _ end: Double, width: Double) -> String {
+                let a = point(start), b = point(end)
+                return "\(number(width)) w \(number(a.0)) \(number(a.1)) m \(number(b.0)) \(number(b.1)) l S\n"
+            }
+            var previous = 0.0
+            for opening in wall.openings.sorted(by: { $0.offset < $1.offset }) {
+                let start = opening.offset - opening.width / 2, end = opening.offset + opening.width / 2
+                if start > previous { commands += line(previous, start, width: wall.thickness * pointsPerMetre) }
+                if opening.kind == .window { commands += line(start, end, width: 0.6) }
+                let midpoint = point(opening.offset)
+                let mark = opening.kind == .window ? "W" : "D"
+                commands += "BT /F1 7 Tf \(number(midpoint.0 + 2)) \(number(midpoint.1 + 3)) Td (\(mark)) Tj ET\n"
+                previous = end
+            }
+            if previous < wall.length { commands += line(previous, wall.length, width: wall.thickness * pointsPerMetre) }
+        }
+        // Five one-metre intervals give a 50 mm print calibration at 1:100.
+        // Keep the bar in the bottom margin, outside the permitted plan bounds.
+        let barX = 620.0, barY = 20.0
+        commands += "% scale calibration: five metres\n"
+        commands += "0.8 w \(number(barX)) \(number(barY)) m \(number(barX + 5 * pointsPerMetre)) \(number(barY)) l S\n"
+        for metre in 0...5 {
+            let tick = barX + Double(metre) * pointsPerMetre
+            commands += "0.8 w \(number(tick)) \(number(barY - 3)) m \(number(tick)) \(number(barY + 3)) l S\n"
+        }
+        commands += "BT /F1 6 Tf \(number(barX)) 27 Td (5 m = 50 mm at 1:100) Tj ET\n"
+        let stream = Data(commands.utf8)
+        let objects = [
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 \(number(pageWidth)) \(number(pageHeight))] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+            "<< /Length \(stream.count) >>\nstream\n\(commands)endstream"
+        ]
+        var pdf = Data("%PDF-1.4\n".utf8), offsets: [Int] = []
+        for (index, object) in objects.enumerated() {
+            offsets.append(pdf.count)
+            pdf.append(Data("\(index + 1) 0 obj\n\(object)\nendobj\n".utf8))
+        }
+        let xref = pdf.count
+        pdf.append(Data("xref\n0 \(objects.count + 1)\n0000000000 65535 f \n".utf8))
+        for offset in offsets { pdf.append(Data(String(format: "%010d 00000 n \n", offset).utf8)) }
+        pdf.append(Data("trailer\n<< /Size \(objects.count + 1) /Root 1 0 R >>\nstartxref\n\(xref)\n%%EOF\n".utf8))
+        return pdf
+    }
+}

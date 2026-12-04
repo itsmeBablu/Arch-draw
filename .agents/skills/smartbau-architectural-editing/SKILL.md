@@ -8,3 +8,29 @@ description: Extend SmartBAU Arch model, editing operations, or project tools wh
 Read `README.md`, `Packages/SmartBAUCore/Sources/SmartBAUCore/Model.swift`, and the affected editor code before changing a project feature. Preserve existing workspace edits. The core stores metres, uses stable IDs and `ProjectHistory` as the validated mutation boundary. Add typed operations rather than mutating the model from views. Preview proposals with `ProjectTools.preview`, and apply batches through `performBatch` when one undo step is appropriate. Treat room detection as limited to exact, split wall junctions and centre-line area; nested loops, open-ended components and unsplit crossings are unsupported; do not claim engineering-grade results.
 
 When changing persisted data, update the schema version, migrations, tests and fixture compatibility. Check that the 2D and 3D representations use the same project data. Add focused tests for validation, rollback, undo and save/reopen where applicable. Run `swift test` for core changes and parse Swift UI sources if Apple SDKs are unavailable; explicitly distinguish syntax checks from an Xcode build or device test. Update README limitations when behavior changes.
+
+Project format 6 persists a project UUID. Legacy formats 1–5 acquire an ID on migration, which only becomes durable after saving; the Apple import path marks migrated projects unsaved. Preserve that identity through edits and save/reopen and validate it against entity IDs.
+
+`BauScanPlanPreview` follows the neutral FloorPlan inspected at Bau-Scan `f9ea6a1`, reflects its Y axis, requires an explicit destination level and applies a reviewed proposal only to the same unchanged project. The schematic review UI omits existing project geometry and is unverified on Apple platforms. Preserve warnings, reject unknown geometry fields and do not infer missing hosts. It does not yet read scan packages or prove real-scan compatibility.
+
+For geometric calculations, test translation as well as shape: plans can be far from the origin. Compute polygon area and centroid relative to a local origin to avoid cancellation, but do not describe this as solving all floating-point or topology limitations.
+
+`moveConnectedWall` moves exact same-level endpoint joins only. Preserve hosted openings relative to the stationary end of a reshaped wall, reject newly introduced unsplit crossings or overlaps atomically, and do not claim it solves existing unsplit intersections or geometric constraints.
+
+Numeric length edits also carry exact same-level joins at the moved endpoint; adjacent walls may rotate. Validate hosted openings and reject newly introduced crossings atomically, including for direct `Operation.apply` callers.
+
+Recovery sessions use an advisory sidecar lock around byte comparison and atomic save. This coordinates cooperating sessions only, not external writers or older versions. Preserve unreadable and externally changed drafts, keep the UI nonblocking, and test conflict handling when modifying recovery.
+
+`ProjectCodec` rejects unknown JSON fields to avoid silently discarding them. When adding persisted fields, update its supported-field checks along with the schema, migrations and compatibility tests; preserve source files on import errors.
+
+The initial PDF export is a schematic A4 1:100 vector plan with a five-metre, 50 mm calibration bar. Keep its scale fixed, reject drawings that do not fit, identify omitted content, and verify generated PDFs with an independent reader. Apple export UI and actual-size printing still require platform testing.
+
+The opening and detected-room CSV schedules are derived from the validated model. The latter reports centre-line areas, never implies a complete room census, and identifies missing detections explicitly. Quote CSV fields and protect user-provided text that spreadsheet software might interpret as a formula; document any changes made to exported text.
+
+The initial 2D DXF is schematic, uses metre units and separate wall/door/window layers, and does not provide trimmed joins or BIM entities. Keep formats accurately labelled and validate with an independent DXF parser; AutoCAD and Apple export verification remain necessary.
+
+Save completion belongs to an editing session and exported snapshot. Do not mark a replacement project as saved when an older asynchronous export finishes; recovered drafts must remain unsaved until explicitly exported.
+
+`IFCGlobalID` maps model UUIDs to IFC's identifier alphabet. The experimental IFC preview supports straight walls, schematic hosted openings and furniture boxes and must report omissions. Verify spatial containment, host/void/fill relationships, furniture position/rotation, coordinate units, geometry and stable identities with an independent IFC reader; Apple UI, independent BIM viewer and full IFC conformance remain unverified. That Open Fragments is a distinct format and must not be a renamed IFC file.
+
+The model's reserved ground-level UUID is shared by all projects, so IFC uses the stable project-scoped `groundStoreyUUID` mapping. Site, building, void and relationship IDs also use fixed role-based mappings; collisions cancel export. Preserve the role values and mappings for future exports and verify uniqueness with an independent reader.

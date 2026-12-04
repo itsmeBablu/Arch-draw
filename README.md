@@ -1,8 +1,44 @@
-# SmartBAU Arch — first milestone
+<h1 align="center">SmartBAU Arch</h1>
 
-For the prioritized backlog and a prompt for continuing in another account, see [NEXT_STEPS.md](NEXT_STEPS.md).
+<p align="center">
+  <strong>Native architectural planning for iPhone, iPad and Mac</strong><br>
+  A canvas-first editor inspired by Revit workflows and the Bau-Scan design language.
+</p>
 
-A native SwiftUI architectural editor prototype for iPhone, iPad and Mac. This is an initial implementation, not a verified release: the core package builds and tests on Linux, but Apple SDKs are unavailable here. The target repository was empty. The `itsmeBablu/try-bau` web repository was inspected at revision `ba1e297`; this native prototype is independent and is not yet compatible with the web project format.
+<p align="center">
+  <img src="https://img.shields.io/badge/Status-Prototype-facc15.svg?style=flat-square&labelColor=111110" alt="Prototype">
+  <img src="https://img.shields.io/badge/iOS-17%2B-blue.svg?style=flat-square" alt="iOS 17 or newer">
+  <img src="https://img.shields.io/badge/macOS-14%2B-blue.svg?style=flat-square" alt="macOS 14 or newer">
+  <img src="https://img.shields.io/badge/Core-Swift-facc15.svg?style=flat-square&labelColor=111110" alt="Swift core">
+</p>
+
+---
+
+SmartBAU Arch is a native SwiftUI architectural editor prototype with a shared project model, 2D and 3D views, and early drawing exports. It is **not a verified release**: the core builds and tests on Linux, but the Apple app targets have not yet been built or run. See [NEXT_STEPS.md](NEXT_STEPS.md) for the ordered backlog and continuation instructions.
+
+The design follows Bau-Scan's yellow and charcoal direction while pursuing a compact, canvas-first authoring workflow. The native project is independent of the SmartBau web format; scan and web interchange are not yet implemented.
+
+---
+
+## Feature status
+
+| Capability | Current state | Verification and limits |
+|---|---|---|
+| Project model and undo | Implemented | Validated Swift core; local JSON version 6; Linux-tested |
+| 2D editing and joined-wall moves | Prototype | Straight walls and hosted openings; Apple interactions unverified |
+| Levels and furniture | Prototype | Levels and simple placeholders; no complete catalog |
+| Room detection and schedules | Limited | Exact split junctions; centre-line areas, not net areas |
+| 3D view | Prototype | SceneKit reads the shared model; Apple rendering unverified |
+| PDF, DXF and IFC | Experimental | Schematic exports with omissions; Apple export UI unverified |
+| Bau-Scan plan import | Prototype | Extracted `plan.json` review flow; synthetic fixture; Apple UI and real scans unverified |
+| Web interchange, DWG and `.frag` | Planned | Not implemented or independently verified |
+
+<p align="center">
+  <img src="previews/two-room-house-plan.png" alt="Generated two-room plan illustration" width="720">
+  <br><em>Generated model illustration, not an app or device screenshot.</em>
+</p>
+
+---
 
 ## Run on a Mac
 
@@ -22,6 +58,24 @@ The code provides an empty project, straight wall drawing and length labels, wal
 
 The 2D canvas supports pan, pinch and button zoom, endpoint snapping and near-axis alignment. Multiselect, Pencil-specific behavior and parametric connected-wall joins are not yet implemented. Door hinge and swing and window sill height are editable in the wall inspector. The 2D door leaf and arc are schematic; openings are selected through the wall inspector and are not independently selectable on the canvas. Area is measured to wall centre lines, is not net floor area, and closed wall faces with shared partitions are detected when every junction is split at exactly matching endpoints. Detection suppresses areas on a level with an unsplit crossing, and excludes open-ended components and nested loops; it is not a full room topology engine. The app maintains a single local recovery draft in Application Support and restores it on launch; explicit Save As and Open remain separate. An unreadable draft is preserved and automatic draft writes are disabled for that session. There is no document association or native document-based editing. New and Open warn before discarding unexported changes. 3D orbit is provided by SceneKit and its camera resets when the scene rebuilds. Level editing and simple furniture placeholders are present, but project sharing and a full multi-floor building model are not yet implemented.
 
+Room area and label centroids use coordinates relative to the room boundary to reduce cancellation for plans far from the origin. Extremely large coordinates and the remaining floating-point and topology limitations still require care; these areas are not engineering measurements.
+
+Project → Export plan PDF generates a single-level, schematic vector plan on A4 landscape at 1:100. Print at actual size to retain scale; the five-metre calibration bar should measure 50 mm on paper. It shows walls and openings only; furniture, room labels, dimensions, door swings and drawing sheets are omitted. Plans that do not fit are rejected instead of being silently rescaled. The export is not a construction drawing. Its PDF was inspected with Poppler on Linux; actual printing and the Apple export control have not yet been tested.
+
+Project → Export 2D plan DXF produces a schematic AutoCAD 2000 DXF for the active level, in metres, with separate wall, door and window layers. Walls are untrimmed rectangular outlines and openings are straight markers; joins can overlap. It omits furniture, room labels, dimensions, door swings and 3D BIM data. An `ezdxf` audit of the two-room example found no errors or repairs. AutoCAD and the Apple export action have not been tested. Direct DWG and That Open Engine `.frag` exports are not implemented.
+
+Project → Export IFC preview generates an experimental IFC4 model of levels, straight walls, voids, schematic door/window panels and furniture boxes. Furniture uses the model's position, width, depth and rotation, with fixed placeholder heights matching the 3D prototype; it has no detailed geometry or materials. Project, wall, non-ground level, door/window and furniture IDs map from the native model. The ground-storey, site, building, void and relationship IDs are derived deterministically from the project or element IDs; collisions cancel the export. Older experimental exports used shared or random IDs for these generated objects and will differ on re-export. A review dialog lists omitted or schematic details, including rooms, wall joins, materials, construction details, door swing and window detailing. The result is not construction-ready. IfcOpenShell checked attributes, geometry, relationships, furniture placement and repeated-export IDs; a separate BIM viewer, full IFC conformance and Apple export flow remain unverified.
+
+Project → Export opening schedule produces UTF-8 CSV for all levels, with wall and opening IDs, door/window type, offset from the wall start, width, height and sill height in metres. Level names that could be interpreted as spreadsheet formulas are prefixed with an apostrophe in the exported CSV. It does not include room quantities, types, material or hardware details. The Apple export control has not been built or run.
+
+Project → Export centre-line room schedule lists detected faces, their saved room label IDs where available, boundary wall IDs and centre-line areas in square metres. These are not net areas; unsupported or incomplete geometry may be omitted, and the CSV repeats this coverage warning. A level with no detected faces receives a status row rather than a zero area. Room and level names that could be interpreted as spreadsheet formulas are prefixed with an apostrophe. The Apple export control has not been built or run.
+
+Project → Review Bau-Scan plan.json opens an extracted neutral `plan.json` using the active level as the destination. The proposal follows the schema inspected in Bau-Scan at `f9ea6a1`, transforms walls and supported hosted doors/windows, reflects the differing plan Y axes and lists omitted or unsuitable data. Applying it is one undoable edit and rejects a stale review. The review shows a schematic of proposed geometry, counts and warnings; existing project geometry is not shown and visual correction before applying is not yet available. It does not read `.roomscan` or `.housescan` packages, reconcile overlaps or import floor outlines, names, confidence or furniture. Only a synthetic fixture has been tested; the Apple UI and real scans remain unverified.
+
+The wall inspector includes a numeric Move joined wall control backed by an undoable `moveConnectedWall` operation for exactly matching endpoints on the same level. Adjacent walls follow the moved endpoints and openings remain measured from the stationary endpoint when the wall start moves; an invalid result or newly introduced unsplit crossing or overlap is rejected. Existing unsplit intersections can still be edited for repair. It does not solve intersections, constraints or general wall joins, and the control has not yet been verified on Apple platforms.
+
+Changing a wall's length moves its end and carries other walls joined exactly at that endpoint on the same level; adjacent walls may rotate as a result. Hosted openings remain measured from each adjacent wall's stationary end. Invalid geometry, openings that no longer fit and newly introduced unsplit crossings are rejected as one undoable edit. This limited behavior is not a general constraint solver and has not been verified in the Apple editor.
+
 ## Architecture and roadmap
 
 `Packages/SmartBAUCore/Sources/SmartBAUCore/Model.swift` contains stable UUIDs, metre-based plan coordinates, versioned Codable data and validated operations. `ProjectHistory` applies Codable operations to a copy, validates before committing, and keeps undo/redo snapshots; the SwiftUI `ProjectStore` publishes that state. `ProjectCodec` provides validated JSON persistence, and `ProjectSummary` is a small local query. Commands carry stable IDs for replay. The current synthesized command JSON is experimental and needs an explicitly versioned wire schema before long-term logs or external integrations. Both renderers read the same authoritative model. The same operations can later sit behind a provider-independent assistant adapter, with targeted read-only queries and proposed operation review; no AI provider or chatbot is included. `ProjectDocument` handles JSON serialization; unsupported versions are rejected, and explicit migration functions should be added before introducing a new version. Snapshot history is simple but should become bounded or command-inverse based for large projects.
@@ -35,13 +89,13 @@ SwiftUI Canvas supplies the 2D drawing surface and the editor uses SwiftUI gestu
 
 ## Verification and remaining architecture
 
-On Linux with Swift 6.0.3, `swift build` succeeded and `swift test` passed 36 tests covering wall and opening validation, persistence, snapping, simple room areas, command replay and undo/redo. These tests do not compile SwiftUI, SceneKit or either Apple app target. Xcode 15 or newer is required to build those targets and verify device behavior.
+On Linux with Swift 6.0.3, `swift test` passed 67 tests covering wall and opening validation, persistence, snapping, simple room areas, command replay, undo/redo and a synthetic Bau-Scan plan preview. These tests do not compile SwiftUI, SceneKit or either Apple app target. Xcode 15 or newer is required to build those targets and verify device behavior.
 
 The separate `Packages/SmartBAUCore` package groups model, geometry, codec, operations, history, and a summary query. `Packages/SmartBAUUI` provides reusable SwiftUI controls. Both Xcode app targets link these local packages; rendering and app state depend on the core, while the core has no Apple UI dependency. The root package is a test workspace for the two local packages. SceneKit renders the same walls and openings read by Canvas. Canvas is a system drawing abstraction, not a promise of direct Metal control; SceneKit uses Apple's graphics stack. Performance and the longer-term 3D framework choice require profiling on target hardware.
 
 The editor uses a bottom inspector in narrow windows and a side inspector for selected items in windows at least 800 points wide. A dedicated iPhone bottom sheet and full Mac sidebar are not yet implemented. Pencil-specific interaction, pointer hover, richer shortcuts, independent opening selection, and device adaptation remain work. Simple detected room loops can have persistent names keyed by their wall IDs. They remain derived centre-line areas rather than a full room topology model. `moveWall` currently moves a wall alone and does not maintain connected joins. Structured command replay works on the same initial state; proposal review, scoped room/level queries, an AI provider protocol and durable versioned command logs are future work. Any assistant should propose validated operations, allow human review for consequential changes, and use only targeted context; no AI provider is coupled to core.
 
-Animation should be a separate presentation layer driven by project objects and time; visual airflow is illustrative unless a separately validated engineering model is added. File version 5 is validated, versions 1 through 4 are migrated on import, and unsupported versions are rejected. A future schema change needs explicit version-to-version migration and fixtures before release.
+Animation should be a separate presentation layer driven by project objects and time; visual airflow is illustrative unless a separately validated engineering model is added. File version 6 adds a persistent project ID; versions 1 through 5 migrate on import, and unsupported versions are rejected. Older app versions that support only version 5 cannot open version 6 files. A migrated file receives a new ID each time it is opened until it is saved in version 6. The app marks migrated imports unsaved and asks the user to Save As; that Apple flow remains unverified. A future schema change needs explicit version-to-version migration and fixtures before release.
 
 The current editor also contains level creation, editing and empty-level deletion, level selection and basic sofa, table, and chair placeholders, with numeric position, size, and rotation editing. The same model feeds both 2D and 3D. They do not yet have detailed furniture geometry, collision handling, or a full catalog. New Apple UI code is syntax-parsed on Linux only; actual device layout, interactions, and 3D rendering remain unverified. Device images under `previews/` are illustrations, not simulator screenshots.
 
@@ -55,7 +109,7 @@ New native walls and openings use the web drawing defaults converted to metres: 
 
 The Bau-Scan iOS repository was inspected at revision `f9ea6a1`. Arch uses its adaptive AccentColor, Brand and Selection color assets and adopts its 44-point minimum for drawing tool buttons and rounded control styling. These values preserve its light, dark and high-contrast variants. The design direction retains a canvas-first architectural editor; the current UI is not a full port of Bau-Scan navigation or its shared design-system module. Visual appearance, contrast, Dynamic Type and Pencil interaction still require testing with the Apple targets.
 
-The recovery draft is a single shared in-process project, not a document library or an iCloud sync system. It is written atomically after model changes and uses the same validated codec as exports. Failure to read an existing draft preserves the original and disables draft writes for the session; export remains available. The Apple app integration has not been run on a device.
+The recovery draft is a single shared in-process project, not a document library or an iCloud sync system. It is written atomically after model changes and uses the same validated codec as exports. The codec rejects unrecognized project fields rather than silently dropping them on a later save; the original file is left intact. Failure to read an existing draft preserves the original and disables draft writes for the session; export remains available. Cooperating recovery sessions use a nonblocking advisory sidecar lock around comparison and save, and stop writing if the draft changed or was removed since their last read or save. This does not coordinate external tools or older versions that ignore the lock; native per-document recovery remains to be implemented. The Apple app integration has not been run on a device.
 
 ## Example house and project tools
 
