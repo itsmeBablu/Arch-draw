@@ -24,6 +24,8 @@ struct EditorView: View {
     @State private var addingLevel = false
     @State private var editingLevel = false
     @State private var deletingLevel = false
+    @State private var renamingProject = false
+    @State private var projectName = ""
     @State private var levelName = ""
     @State private var levelElevation = "3.0"
     @State private var importing = false
@@ -145,7 +147,7 @@ struct EditorView: View {
                     }.archFloatingSurface().padding(.horizontal, 10).padding(.bottom, 6)
                 }
             }
-            .navigationTitle("SmartBAU Arch")
+            .navigationTitle(store.project.name)
             .tint(Color("AccentColor"))
             .onChange(of: show3D) { _, visible in if visible { updateSceneGeometry(scene, project: store.project) } }
             .onChange(of: store.selectedID) { _, value in if value != nil { inspectorExpanded = true } }
@@ -161,6 +163,11 @@ struct EditorView: View {
                 Button("Delete level", role: .destructive) { store.perform(.deleteLevel(activeLevelID)) }
                 Button("Cancel", role: .cancel) { }
             }
+            .alert("Rename project", isPresented: $renamingProject) {
+                TextField("Project name", text: $projectName)
+                Button("Save") { store.perform(.renameProject(projectName)) }
+                Button("Cancel", role: .cancel) { }
+            } message: { Text("Enter a name for this project.") }
             .alert("Edit level", isPresented: $editingLevel) {
                 TextField("Name", text: $levelName)
                 TextField("Elevation in metres", text: $levelElevation)
@@ -185,6 +192,7 @@ struct EditorView: View {
                 ToolbarItemGroup {
                     Menu {
                         Button { request(.new) } label: { Label("New", systemImage: "doc.badge.plus") }
+                        Button { projectName = store.project.name; renamingProject = true } label: { Label("Rename project", systemImage: "pencil") }
                         Button { request(.open) } label: { Label("Open", systemImage: "folder") }
                         Button {
                             importKind = .bauScanPlan; scanTargetLevelID = activeLevelID; importing = true
