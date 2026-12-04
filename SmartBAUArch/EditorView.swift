@@ -60,17 +60,17 @@ struct EditorView: View {
     init(store: ProjectStore) { self.store = store }
 
     var body: some View {
+        GeometryReader { container in
         NavigationStack {
             VStack(spacing: 0) {
                 HStack {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 4) {
-                            ForEach(PlanTool.allCases, id: \.self) { item in
-                                ArchToolButton(item.rawValue, symbol: item.symbol, isSelected: tool == item, selectionColor: Color("Selection")) {
-                                    tool = item; draftStart = nil; draftEnd = nil
-                                }
-                            }
+                    if container.size.width < 800 {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 4) { toolButtons }
                         }
+                    } else {
+                        Text("Architecture").font(.subheadline.weight(.semibold)).padding(.horizontal, 10)
+                        Spacer()
                     }
                     Picker("View", selection: $show3D) { Text("2D").tag(false); Text("3D").tag(true) }.pickerStyle(.segmented).frame(width: 100)
                 }.padding(6).archFloatingSurface().padding(.horizontal, 10).padding(.top, 6)
@@ -103,17 +103,23 @@ struct EditorView: View {
                     }.padding(6).archFloatingSurface(cornerRadius: 12).padding(.horizontal, 10).padding(.bottom, 6)
                 }
                 GeometryReader { geometry in
-                    if geometry.size.width >= 800 && hasSelection {
-                        HStack(spacing: 0) {
+                    HStack(alignment: .top, spacing: 0) {
+                        if container.size.width >= 800 {
+                            ScrollView(.vertical, showsIndicators: false) {
+                                VStack(alignment: .leading, spacing: 4) { toolButtons }
+                                    .padding(6).archFloatingSurface()
+                            }.fixedSize(horizontal: true, vertical: false).padding(.leading, 10).padding(.trailing, 6)
+                        }
+                        if container.size.width >= 800 && hasSelection {
                             drawingSurface
                             Divider()
                             ScrollView { inspectorContent }.frame(width: 320).frame(maxHeight: .infinity, alignment: .top)
-                        }
-                    } else {
-                        VStack(spacing: 0) {
-                            drawingSurface
-                            if hasSelection { ScrollView { inspectorContent }.frame(maxHeight: min(260, geometry.size.height * 0.45)) }
-                            else { inspectorContent }
+                        } else {
+                            VStack(spacing: 0) {
+                                drawingSurface
+                                if hasSelection { ScrollView { inspectorContent }.frame(maxHeight: min(260, geometry.size.height * 0.45)) }
+                                else { inspectorContent }
+                            }
                         }
                     }
                 }
@@ -279,6 +285,14 @@ struct EditorView: View {
                 }
             }
             .alert("SmartBAU Arch", isPresented: Binding(get: { store.message != nil }, set: { if !$0 { store.message = nil } })) { Button("OK") { store.message = nil } } message: { Text(store.message ?? "") }
+        }
+        }
+    }
+    private var toolButtons: some View {
+        ForEach(PlanTool.allCases, id: \.self) { item in
+            ArchToolButton(item.rawValue, symbol: item.symbol, isSelected: tool == item, selectionColor: Color("Selection")) {
+                tool = item; draftStart = nil; draftEnd = nil
+            }.disabled(show3D)
         }
     }
     private var hasSelection: Bool { store.selectedWall != nil || selectedFurniture != nil || selectedRoom != nil }
