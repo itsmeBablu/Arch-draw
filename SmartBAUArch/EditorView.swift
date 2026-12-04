@@ -156,7 +156,7 @@ struct EditorView: View {
                         Button { request(.open) } label: { Label("Open", systemImage: "folder") }
                         Button {
                             importKind = .bauScanPlan; scanTargetLevelID = activeLevelID; importing = true
-                        } label: { Label("Review Bau-Scan plan.json", systemImage: "doc.text.magnifyingglass") }
+                        } label: { Label("Review Bau-Scan scan or plan", systemImage: "doc.text.magnifyingglass") }
                         Button { request(.sample) } label: { Label("Open studio example", systemImage: "house") }
                         Button { request(.twoRoomSample) } label: { Label("Open two-room example", systemImage: "house.and.flag") }
                         Button { exportSnapshot = store.project; exportSessionID = store.sessionID; exporting = true } label: { Label("Save As", systemImage: "square.and.arrow.down") }
@@ -187,12 +187,12 @@ struct EditorView: View {
                     Button { store.redo() } label: { Label("Redo", systemImage: "arrow.uturn.forward") }.disabled(!store.canRedo).keyboardShortcut("z", modifiers: [.command, .shift])
                 }
             }
-            .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
+            .fileImporter(isPresented: $importing, allowedContentTypes: importKind == .project ? [.json] : [.json, .folder, .smartBAURoomScan]) { result in
                 do {
                     let url = try result.get(); let access = url.startAccessingSecurityScopedResource(); defer { if access { url.stopAccessingSecurityScopedResource() } }
-                    let data = try Data(contentsOf: url)
                     switch importKind {
                     case .project:
+                        let data = try Data(contentsOf: url)
                         let decoded = try ProjectCodec.decodeWithMigration(data)
                         store.replace(with: decoded.project); activeLevelID = Level.groundID; selectedRoomWallIDs = []
                         if decoded.wasMigrated {
@@ -200,6 +200,19 @@ struct EditorView: View {
                             store.message = "This older project was upgraded. Use Save As to preserve its new project identity."
                         }
                     case .bauScanPlan:
+                        let data: Data
+                        if url.pathExtension.lowercased() == "roomscan" {
+                            var coordinationError: NSError?
+                            var readResult: Result<Data, Error>?
+                            NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &coordinationError) { coordinatedURL in
+                                readResult = Result { try BauScanRoomPackage.readPlan(at: coordinatedURL) }
+                            }
+                            if let coordinationError { throw coordinationError }
+                            guard let readResult else { throw ProjectError.invalid("Could not read the scan package.") }
+                            data = try readResult.get()
+                        } else {
+                            data = try Data(contentsOf: url)
+                        }
                         scanProposal = try BauScanPlanPreview.preview(planJSON: data, on: store.project, targetLevelID: scanTargetLevelID)
                         reviewingScan = true
                     }

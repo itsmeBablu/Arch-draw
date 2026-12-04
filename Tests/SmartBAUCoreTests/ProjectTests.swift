@@ -21,6 +21,34 @@ final class ProjectTests: XCTestCase {
         XCTAssertEqual(history.project.walls[0].openings.first, valid)
         history.undo(); XCTAssertEqual(history.project, before)
     }
+    func testBauScanRoomPackageReadsOnlyContainedPlan() throws {
+        let temporary = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: temporary) }
+        let package = temporary.appendingPathComponent("Synthetic.roomscan")
+        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let fixture = try Data(contentsOf: root.appendingPathComponent("Tests/Fixtures/BauScanPlanSynthetic.json"))
+        let plan = package.appendingPathComponent("plan.json")
+        try fixture.write(to: plan)
+        let result = try BauScanRoomPackage.readPlan(at: package)
+        XCTAssertEqual(result, fixture)
+        _ = try BauScanPlanPreview.preview(planJSON: result, on: Project(), targetLevelID: Level.groundID)
+        XCTAssertEqual(try Data(contentsOf: plan), fixture)
+        XCTAssertThrowsError(try BauScanRoomPackage.readPlan(at: temporary))
+        try FileManager.default.removeItem(at: plan)
+        XCTAssertThrowsError(try BauScanRoomPackage.readPlan(at: package))
+        let outside = temporary.appendingPathComponent("outside.json")
+        try fixture.write(to: outside)
+        try FileManager.default.createSymbolicLink(at: plan, withDestinationURL: outside)
+        XCTAssertThrowsError(try BauScanRoomPackage.readPlan(at: package))
+        try FileManager.default.removeItem(at: plan)
+        XCTAssertTrue(FileManager.default.createFile(atPath: plan.path, contents: nil))
+        let handle = try FileHandle(forWritingTo: plan)
+        try handle.truncate(atOffset: UInt64(BauScanRoomPackage.maximumPlanBytes + 1))
+        try handle.close()
+        XCTAssertThrowsError(try BauScanRoomPackage.readPlan(at: package))
+    }
+
     func testBauScanPreviewTransformsAndAppliesAtomically() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let data = try Data(contentsOf: root.appendingPathComponent("Tests/Fixtures/BauScanPlanSynthetic.json"))

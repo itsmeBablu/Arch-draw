@@ -30,7 +30,7 @@ The design follows Bau-Scan's yellow and charcoal direction while pursuing a com
 | Room detection and schedules | Limited | Exact split junctions; centre-line areas, not net areas |
 | 3D view | Prototype | SceneKit reads the shared model; Apple rendering unverified |
 | PDF, DXF and IFC | Experimental | Schematic exports with omissions; Apple export UI unverified |
-| Bau-Scan plan import | Prototype | Extracted `plan.json` review flow; synthetic fixture; Apple UI and real scans unverified |
+| Bau-Scan plan import | Prototype | `.roomscan` / extracted `plan.json` review flow; synthetic fixture; Apple UI and real scans unverified |
 | Web interchange, DWG and `.frag` | Planned | Not implemented or independently verified |
 
 <p align="center">
@@ -70,7 +70,7 @@ Project → Export opening schedule produces UTF-8 CSV for all levels, with wall
 
 Project → Export centre-line room schedule lists detected faces, their saved room label IDs where available, boundary wall IDs and centre-line areas in square metres. These are not net areas; unsupported or incomplete geometry may be omitted, and the CSV repeats this coverage warning. A level with no detected faces receives a status row rather than a zero area. Room and level names that could be interpreted as spreadsheet formulas are prefixed with an apostrophe. The Apple export control has not been built or run.
 
-Project → Review Bau-Scan plan.json opens an extracted neutral `plan.json` using the active level as the destination. The proposal follows the schema inspected in Bau-Scan at `f9ea6a1`, transforms walls and supported hosted doors/windows, reflects the differing plan Y axes and lists omitted or unsuitable data. Applying it is one undoable edit and rejects a stale review. The review shows a schematic of proposed geometry, counts and warnings; existing project geometry is not shown and visual correction before applying is not yet available. It does not read `.roomscan` or `.housescan` packages, reconcile overlaps or import floor outlines, names, confidence or furniture. Only a synthetic fixture has been tested; the Apple UI and real scans remain unverified.
+Project → Review Bau-Scan scan or plan accepts an extracted neutral `plan.json` or a `.roomscan` directory package, using the active level as the destination. Only the package's plan is read; capture assets are omitted. The proposal follows the schema inspected in Bau-Scan at `f9ea6a1`, transforms walls and supported hosted doors/windows, reflects the differing plan Y axes and lists omitted or unsuitable data. Applying it is one undoable edit and rejects a stale review. The review shows a schematic of proposed geometry, counts and warnings; existing project geometry is not shown and visual correction before applying is not yet available. It does not read `.housescan` packages, reconcile overlaps or import floor outlines, names, confidence or furniture. Only a synthetic fixture has been tested; the Apple picker, UI and real scans remain unverified.
 
 The wall inspector includes a numeric Move joined wall control backed by an undoable `moveConnectedWall` operation for exactly matching endpoints on the same level. Adjacent walls follow the moved endpoints and openings remain measured from the stationary endpoint when the wall start moves; an invalid result or newly introduced unsplit crossing or overlap is rejected. Existing unsplit intersections can still be edited for repair. It does not solve intersections, constraints or general wall joins, and the control has not yet been verified on Apple platforms.
 

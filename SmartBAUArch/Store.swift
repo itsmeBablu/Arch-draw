@@ -6,6 +6,7 @@ extension UTType {
     static let smartBAUProject = UTType(exportedAs: "com.smartbau.arch.project", conformingTo: .json)
     static let smartBAUDXF = UTType(filenameExtension: "dxf", conformingTo: .data) ?? .data
     static let smartBAUIFC = UTType(filenameExtension: "ifc", conformingTo: .data) ?? .data
+    static let smartBAURoomScan = UTType(filenameExtension: "roomscan", conformingTo: .package) ?? .package
 }
 struct ProjectDocument: FileDocument {
     static var readableContentTypes: [UTType] { [.json] }
