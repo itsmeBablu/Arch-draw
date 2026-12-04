@@ -13,7 +13,12 @@ public struct ArchLabeledField: View {
     public var body: some View {
         VStack(alignment: .leading) {
             Text(title).font(.caption)
-            TextField(title, text: $text).textFieldStyle(.roundedBorder)
+            TextField(title, text: $text)
+                .textFieldStyle(.roundedBorder)
+                .autocorrectionDisabled()
+                #if os(iOS)
+                .keyboardType(.numbersAndPunctuation)
+                #endif
         }.frame(maxWidth: maximumWidth)
     }
 }
