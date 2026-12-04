@@ -7,6 +7,33 @@ import Glibc
 #endif
 
 final class ProjectTests: XCTestCase {
+    func testBoundedHistoryRetainsRecentEditsAndInvalidatesRedo() throws {
+        var history = ProjectHistory(historyLimit: 2)
+        try history.perform(.renameProject("First"))
+        try history.perform(.renameProject("Second"))
+        try history.perform(.renameProject("Third"))
+        history.undo(); XCTAssertEqual(history.project.name, "Second")
+        history.undo(); XCTAssertEqual(history.project.name, "First")
+        XCTAssertFalse(history.canUndo)
+        history.redo(); XCTAssertEqual(history.project.name, "Second")
+        XCTAssertTrue(history.canRedo)
+        XCTAssertThrowsError(try history.perform(.renameProject("")))
+        XCTAssertTrue(history.canRedo)
+        try history.perform(.renameProject("Replacement"))
+        XCTAssertFalse(history.canRedo)
+        history.undo(); XCTAssertEqual(history.project.name, "Second")
+        history.redo(); XCTAssertEqual(history.project.name, "Replacement")
+    }
+
+    func testZeroHistoryLimitStillAppliesEditsWithoutUndo() throws {
+        var history = ProjectHistory(historyLimit: 0)
+        try history.performBatch([.renameProject("Changed"), .addWall(.init(x: 0, y: 0), .init(x: 2, y: 0))])
+        XCTAssertEqual(history.project.name, "Changed")
+        XCTAssertFalse(history.canUndo)
+        history.undo(); XCTAssertEqual(history.project.walls.count, 1)
+        XCTAssertFalse(history.canRedo)
+    }
+
     func testInsertOpeningRecordIsValidatedAndAtomic() throws {
         var history = ProjectHistory()
         try history.perform(.addWall(.init(x: 0, y: 0), .init(x: 1, y: 0)))

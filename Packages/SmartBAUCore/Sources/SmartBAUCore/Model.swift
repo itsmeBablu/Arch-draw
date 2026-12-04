@@ -740,15 +740,25 @@ public struct ProjectHistory {
     public private(set) var project: Project
     private var undoStack: [Project] = []
     private var redoStack: [Project] = []
+    /// Bounds the number of full project snapshots retained in each direction.
+    public let historyLimit: Int
     public var canUndo: Bool { !undoStack.isEmpty }
     public var canRedo: Bool { !redoStack.isEmpty }
-    public init(project: Project = Project()) { self.project = project }
+    public init(project: Project = Project(), historyLimit: Int = 100) {
+        self.project = project
+        self.historyLimit = max(0, historyLimit)
+    }
+    private mutating func recordUndo(_ snapshot: Project) {
+        guard historyLimit > 0 else { return }
+        undoStack.append(snapshot)
+        if undoStack.count > historyLimit { undoStack.removeFirst(undoStack.count - historyLimit) }
+    }
     public mutating func perform(_ operation: Operation) throws {
         var next = project
         try operation.apply(to: &next)
         try next.validate()
         guard next != project else { return }
-        undoStack.append(project)
+        recordUndo(project)
         redoStack.removeAll()
         project = next
     }
@@ -757,7 +767,7 @@ public struct ProjectHistory {
         var next = project
         for operation in operations { try operation.apply(to: &next); try next.validate() }
         guard next != project else { return }
-        undoStack.append(project); redoStack.removeAll(); project = next
+        recordUndo(project); redoStack.removeAll(); project = next
     }
     public mutating func undo() {
         guard let previous = undoStack.popLast() else { return }
@@ -765,7 +775,7 @@ public struct ProjectHistory {
     }
     public mutating func redo() {
         guard let next = redoStack.popLast() else { return }
-        undoStack.append(project); project = next
+        recordUndo(project); project = next
     }
 }
 
